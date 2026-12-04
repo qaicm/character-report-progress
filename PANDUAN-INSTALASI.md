@@ -1,4 +1,4 @@
-# Panduan Instalasi — Character Report Progress v2 (PRO)
+# Panduan Instalasi — Character Report Progress v2.1 (PRO)
 
 Sekolah Insan Cendekia Madani. Backend berjalan di **Google Apps Script** (database Google Sheets, berkas di Google Drive). Frontend berjalan di **GitHub Pages**.
 
@@ -157,7 +157,7 @@ Di proyek Apps Script **yang sama**:
 4. **Ctrl+S**.
 
 ### B3. Jalankan setup
-Pilih **setupAppEnvironment** → **Run** → setujui izin baru (kirim email, pemicu waktu, akses layanan luar). Log berakhir dengan `Setup versi 2.0.0 selesai`.
+Pilih **setupAppEnvironment** → **Run** → setujui izin baru (kirim email, pemicu waktu, akses layanan luar). Log berakhir dengan `Setup versi 2.1.0 selesai`.
 
 Setup memindahkan `SESSION_SECRET` lama menjadi `PASSWORD_PEPPER` (agar password lama tetap berlaku) dan membuat `SESSION_SECRET` baru.
 
@@ -181,7 +181,7 @@ git push
 4. Tunggu 1–2 menit, buka aplikasi, tekan **Ctrl+Shift+R**. Di HP: tutup aplikasi lalu buka lagi, atau tekan **Reload** bila muncul pemberitahuan versi baru.
 
 ### B6. Periksa
-- Login Wakasis → menu **Settings & Security** → **Server version** `2.0.0`, **Background timer installed** terisi.
+- Login admin → menu **Settings & Security** → **Server version** `2.1.0`, **Background timer installed** terisi.
 - Uji satu akun siswa: login dan isi satu checklist.
 
 ---
@@ -194,7 +194,7 @@ App lama **hanya dibaca**, tidak diubah. Gunakan **akun Google yang sama** agar 
 2. Agar password lama berlaku: buka proyek **lama** → **Project Settings → Script Properties** → salin nilai `PASSWORD_PEPPER` bila ada, jika tidak ada salin `SESSION_SECRET`. Di proyek **baru** tambahkan property `PASSWORD_PEPPER_LAMA` dengan nilai itu. Jangan kirim nilai ini lewat chat atau menaruhnya di spreadsheet.
 
 ### Import Data dari App Lama
-3. Login Wakasis di app baru → menu **Data Migration**.
+3. Login admin di app baru → menu **Data Migration**.
 4. Tempel tautan atau ID **spreadsheet lama**.
 5. Pilih data. Bawaannya semua kecuali **Audit log**.
 6. Biarkan **Overwrite rows that already exist here** mati.
@@ -220,10 +220,10 @@ Yang tidak dipindahkan: sesi login, dan penghapusan baris yang terjadi di app la
 
 ## 3. Pengaturan pertama (pemasangan baru)
 
-1. Login dengan akun admin, ganti password.
+1. Login dengan akun admin (**Super Admin**), ganti password. Super Admin dapat mengerjakan semua langkah di bawah sendiri, termasuk karakter **Spiritual**. Bila tugas dibagi, buat akun Wakasis dan Kepala Asrama.
 2. **Users & Master Data**, berurutan:
    1. **School Unit**: nama sekolah, program, kop, kepala sekolah, kota, email bantuan.
-   2. **Accounts**: Kepala Asrama, Kepala Sekolah, Wali Kelas, Pembina.
+   2. **Accounts**: Wakasis, Kepala Asrama, Kepala Sekolah, Wali Kelas, Pembina.
    3. **Classes**: kelas serta Homeroom I dan II.
    4. **Dormitories**: asrama dan pembinanya.
    5. **Import**: siswa dari Excel/CSV. Kolom: `nama, email, role, nis, gender, kelas, asrama, password, hp, nama_wali, hp_wali` (empat terakhir opsional).
@@ -236,6 +236,12 @@ Yang tidak dipindahkan: sesi login, dan penghapusan baris yang terjadi di app la
 **Alur rapor:** wali kelas/pembina membuat dan mengirim draf → Wakasis memverifikasi Social, Kepala Asrama memverifikasi Spiritual → Kepala Sekolah menyetujui atau mengembalikan → **Publish** → siswa melihat dan mengunduh.
 
 **Mencetak:** tombol **Print** (A4, skala 100%) paling sama dengan contoh. PDF resmi memakai templat Google Docs dengan tata letak sedikit berbeda; templat boleh dirapikan asalkan penanda `{{...}}` tidak diubah.
+
+---
+
+### Peran Super Admin
+
+Akun admin pertama berperan **Super Admin**: memegang hak Wakasis, Kepala Asrama, Kepala Sekolah, wali kelas, dan pembina untuk semua kelas dan asrama. Ia tidak bisa bertindak sebagai siswa. Hanya Super Admin yang dapat membuat, mengubah, atau me-reset akun Super Admin. Pada instalasi lama, `setupAppEnvironment` menaikkan akun admin pemilik satu kali (password tidak berubah). Cadangannya: fungsi `jadikanSuperAdmin` dengan Script Property `SUPERADMIN_EMAIL`.
 
 ---
 
@@ -333,9 +339,9 @@ Aplikasi terpasang tetap bisa dibuka tanpa internet dengan data terakhir. Isian 
 **Backend:** tempel kode → simpan → jalankan `setupAppEnvironment` bila rilis menambah sheet, kolom, atau izin → **Deploy → Manage deployments → pensil → New version → Deploy**.
 
 **Frontend:** setelah mengubah berkas, naikkan **tiga** penanda versi bersamaan:
-1. `const VERSION = 'crp-v2'` di `sw.js` → mis. `crp-v3`
-2. `const V = '?v=2.0'` di `sw.js` → `?v=2.1`
-3. semua `?v=2.0` di `index.html` → `?v=2.1`
+1. `const VERSION = 'crp-v3'` di `sw.js` → mis. `crp-v4`
+2. `const V = '?v=2.1'` di `sw.js` → `?v=2.2`
+3. semua `?v=2.1` di `index.html` → `?v=2.2`
 
 Lalu:
 
@@ -359,6 +365,7 @@ git push
 
 | Fungsi | Kegunaan |
 |---|---|
+| `jadikanSuperAdmin` | Menaikkan satu akun staf menjadi Super Admin (`SUPERADMIN_EMAIL` atau email pemilik) |
 | `resetPasswordAdmin` | Lupa password admin; password baru ada di log |
 | `segarkanCache` | Setelah mengubah data langsung di Spreadsheet |
 | `cekPerforma` | Melihat cache hangat/dingin, antrean, pemicu |

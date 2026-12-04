@@ -3,7 +3,7 @@
   'use strict';
   const { esc, icon } = UI;
   const ROUTE = 'messaging';
-  const isAdmin = () => Store.data.user.role === 'wakasis';
+  const isAdmin = () => ['superadmin', 'wakasis'].includes(Store.data.user.role);
   const STATUS = { Antri: ['Queued', 'bg-warning-container text-on-warning-container'], Terkirim: ['Sent', 'bg-excellent-bg text-excellent-text'], Gagal: ['Failed', 'bg-need-improvement-bg text-need-improvement-text'], Batal: ['Cancelled', 'bg-surface-container text-on-surface-variant'] };
   const BLAST = { Berjalan: ['Running', 'bg-warning-container text-on-warning-container'], Selesai: ['Finished', 'bg-excellent-bg text-excellent-text'], Dihentikan: ['Stopped', 'bg-surface-container text-on-surface-variant'] };
   const badge = (map, k) => { const m = map[k] || [k, 'bg-surface-container text-on-surface-variant']; return `<span class="badge ${m[1]}">${esc(m[0])}</span>`; };
@@ -137,7 +137,7 @@
   const setBlasts = (state, blasts) => { state.blasts = Object.assign(state.blasts || { remote: true, sig: '{}', busy: false }, { data: { blasts }, error: '', at: Date.now() }); };
   const searchLater = UI.debounce(() => App.update(ROUTE), 350);
 
-  App.page(ROUTE, ['wakasis', 'kaasrama'], {
+  App.page(ROUTE, ['superadmin', 'wakasis', 'kaasrama'], {
     render({ state, params }) {
       const tabs = [['blast', 'Blast WhatsApp', 'send'], ['queue', 'Queue & History', 'history']].concat(isAdmin() ? [['config', 'Configuration', 'settings']] : []);
       const tab = tabs.some(t => t[0] === (state.tab || params.tab)) ? state.tab || params.tab : 'blast';

@@ -24,7 +24,7 @@
       <tbody>${rows.map(r => `<tr><td>${esc(r.action)}</td><td class="text-right tabular-nums">${r.calls}</td><td class="text-right tabular-nums">${r.avgTotalMs}</td><td class="text-right tabular-nums">${r.avgServerMs === null ? '–' : r.avgServerMs}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
-  App.page('settings', ['wakasis'], {
+  App.page('settings', ['superadmin', 'wakasis'], {
     render({ state }) {
       const slot = App.remote('settings', 'sec', 'securityStatus', {}, 60000);
       const head = UI.header('Settings & Security', 'Keys, sharing and server status');
@@ -124,7 +124,7 @@
       ${r.warnings.map(w => UI.banner(esc(w), 'warning')).join('')}</section>`;
   }
 
-  App.page('migration', ['wakasis'], {
+  App.page('migration', ['superadmin', 'wakasis'], {
     render({ state }) {
       const m = setup(state);
       const ready = m.scanned && m.scanned === signature(m);

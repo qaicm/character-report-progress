@@ -3,7 +3,11 @@
   'use strict';
   const { esc, icon } = UI;
   const d = () => Store.data;
-  const ROLES = ['siswa', 'homeroom', 'pembina', 'kaasrama', 'kepsek', 'wakasis'];
+  const ROLES = ['siswa', 'homeroom', 'pembina', 'kaasrama', 'kepsek', 'wakasis', 'superadmin'];
+  const isSuper = () => d().user.role === 'superadmin';
+  // Akun Super Admin hanya boleh dibuat & diubah oleh Super Admin (server juga memeriksa)
+  const grantable = () => ROLES.filter(r => r !== 'superadmin' || isSuper());
+  const protectedAccount = u => u.role === 'superadmin' && !isSuper();
   const TABS = [['accounts', 'Accounts', 'users'], ['import', 'Import', 'upload'], ['classes', 'Classes', 'book-open'], ['dorms', 'Dormitories', 'home'], ['unit', 'School Unit', 'settings'], ['characters', 'Characters', 'list-checks']];
   const classLabel = c => c ? c.grade + c.nama_kelas : '–';
   const studentOf = uid => d().students.find(s => s.user_id === uid);
@@ -32,7 +36,7 @@
     UI.modal({
       title: u ? 'Edit account' : 'Add account', ok: 'Save', wide: true,
       body: `<div class="grid sm:grid-cols-2 gap-md">${UI.field('Full name', 'nama', x.nama, 'maxlength="100"')}${UI.field('Email (any domain)', 'email', x.email, 'type="email" autocomplete="off"')}
-          ${UI.select('role', ROLES.map(r => [r, App.ROLE[r]]), x.role, 'Role')}${UI.select('status_aktif', [['Y', 'Active'], ['N', 'Deactivated']], x.status_aktif || 'Y', 'Status')}
+          ${UI.select('role', grantable().map(r => [r, App.ROLE[r]]), x.role, 'Role')}${UI.select('status_aktif', [['Y', 'Active'], ['N', 'Deactivated']], x.status_aktif || 'Y', 'Status')}
           ${UI.field('WhatsApp number (optional)', 'no_hp', x.no_hp || '', 'type="tel" inputmode="tel" maxlength="20" placeholder="081234567890" autocomplete="off"')}</div>
         <fieldset class="grid sm:grid-cols-2 gap-md" data-student><legend class="text-label-lg mb-sm">Student data</legend>
           ${UI.field('Student ID (NIS)', 'nis', s ? s.student_id : '', s ? 'readonly' : 'maxlength="30"')}${UI.select('gender', [['M', 'Male'], ['F', 'Female']], s ? s.gender : 'M', 'Gender')}
@@ -82,7 +86,7 @@
       return `<div class="p-md flex flex-wrap items-center gap-md"><span class="w-9 h-9 rounded-full bg-primary-container text-primary text-label-md flex items-center justify-center">${esc(UI.initials(u.nama))}</span>
           <div class="flex-1 min-w-[180px]"><p class="font-semibold">${esc(u.nama)}</p><p class="text-caption text-on-surface-variant break-all">${esc(u.email)}${s ? ' · ' + esc(s.student_id) + ' · ' + esc(classLabel(Store.idx().classes[s.class_id])) : ''}${u.no_hp ? ' · ' + esc(u.no_hp) : ''}</p></div>
           <span class="badge bg-surface-container text-on-surface-variant">${esc(App.ROLE[u.role])}</span>${u.status_aktif === 'N' ? '<span class="badge bg-need-improvement-bg text-need-improvement-text">Deactivated</span>' : ''}
-          <div class="flex"><button type="button" class="btn-icon" data-act="editUser" data-id="${esc(u.user_id)}" aria-label="Edit ${esc(u.nama)}">${icon('edit-3')}</button>${u.user_id === d().user.user_id ? '' : `<button type="button" class="btn-icon" data-act="reset" data-id="${esc(u.user_id)}" aria-label="Reset password of ${esc(u.nama)}" title="Reset password">${icon('key-round')}</button>`}</div></div>`;
+          ${protectedAccount(u) ? `<span class="btn-icon !cursor-default text-on-surface-variant" title="Only a Super Admin can change this account" aria-label="Managed by Super Admin">${icon('lock')}</span>` : `<div class="flex"><button type="button" class="btn-icon" data-act="editUser" data-id="${esc(u.user_id)}" aria-label="Edit ${esc(u.nama)}">${icon('edit-3')}</button>${u.user_id === d().user.user_id ? '' : `<button type="button" class="btn-icon" data-act="reset" data-id="${esc(u.user_id)}" aria-label="Reset password of ${esc(u.nama)}" title="Reset password">${icon('key-round')}</button>`}</div>`}</div>`;
     }).join('') || '<p class="p-lg text-center page-sub">No account matches.</p>'}</section>
       ${list.length > shown.length ? `<button type="button" class="btn-secondary self-center" data-act="more">Show more (${list.length - shown.length} left)</button>` : ''}`;
   }
@@ -112,6 +116,7 @@
     let role = String(r.role || 'siswa').trim().toLowerCase().replace(/[^a-z]/g, '');
     role = ROLE_ALIAS[role] || role;
     if (!ROLES.includes(role)) return 'Unknown role';
+    if (!grantable().includes(role)) return 'Only a Super Admin can add a Super Admin';
     if (r.password && (r.password.length < 8 || r.password.length > 100)) return 'Password needs 8–100 characters';
     if (!UI.phoneOk(r.hp)) return 'WhatsApp number is not valid';
     if (role === 'siswa' && !UI.phoneOk(r.hp_wali)) return 'Guardian WhatsApp number is not valid';
@@ -234,7 +239,7 @@
         ${d().characters.filter(c => c.value === v).map(c => `<label class="flex items-center justify-between gap-sm min-h-[44px] cursor-pointer"><span class="${c.aktif === 'N' ? 'line-through text-on-surface-variant' : ''}">${esc(c.nama_karakter)}</span><input type="checkbox" class="w-5 h-5 accent-primary" data-change="char" value="${esc(c.char_id)}" data-fk="${esc(c.char_id)}" ${c.aktif === 'N' ? '' : 'checked'} aria-label="${esc(c.nama_karakter)} active"></label>`).join('')}</div>`).join('')}</section>`;
   }
 
-  App.page('users', ['wakasis'], {
+  App.page('users', ['superadmin', 'wakasis'], {
     render({ state, params }) {
       const tab = state.tab || params.tab || 'accounts';
       const body = { accounts: () => accounts(state), import: () => importTab(state), classes: () => groupTab('class'), dorms: () => groupTab('dorm'), unit: unitTab, characters: charTab }[tab]();

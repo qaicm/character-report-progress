@@ -4,7 +4,20 @@
   const { esc, icon } = UI;
   const L = App.LEADER;
   const d = () => Store.data;
-  const ownGroup = role => role === 'wakasis' ? 'Social' : role === 'kaasrama' ? 'Spiritual' : '';
+  const ownGroups = role => role === 'superadmin' ? ['Social', 'Spiritual'] : role === 'wakasis' ? ['Social'] : role === 'kaasrama' ? ['Spiritual'] : [];
+  const isAdmin = role => role === 'superadmin' || role === 'wakasis';
+  const ownFirst = (ix, groups) => (a, b) => groups.includes(ix.chars[b.char_id].kelompok) - groups.includes(ix.chars[a.char_id].kelompok);
+  /** Pilihan karakter = data tersimpan + centang yang belum disimpan (hanya kelompok yang dikelola). */
+  function selection(state, groups) {
+    const ix = Store.idx(), edit = (state.sel || {})[d().termId] || {};
+    const kel = c => (ix.chars[c] || {}).kelompok;
+    const all = d().termChars.map(t => t.char_id), saved = all.filter(c => groups.includes(kel(c)));
+    const sel = saved.filter(c => edit[c] !== false).concat(Object.keys(edit).filter(c => edit[c] && groups.includes(kel(c)) && !saved.includes(c)));
+    const changed = groups.filter(g => Object.keys(edit).some(c => kel(c) === g && edit[c] !== saved.includes(c)));
+    return { sel, changed, chosen: all.filter(c => !groups.includes(kel(c))).concat(sel), kel };
+  }
+  /** Bagian rapor yang sudah diajukan dan menunggu verifikasi oleh peran ini. */
+  const toVerify = (r, role) => r.status === 'Draft' ? ownGroups(role).filter(g => r[g.toLowerCase() + '_submitted'] && !r[g.toLowerCase() + '_verified']) : [];
   const classLabel = c => c ? 'Grade ' + c.grade + c.nama_kelas : '–';
 
   // ---------- Filter bersama (dashboard, rekap, analitik, tindak lanjut, cetak) ----------
@@ -39,7 +52,7 @@
   // ---------- W-13 Dashboard pimpinan ----------
   function leaderDashboard() {
     const ix = Store.idx(), u = d().user, term = ix.terms[d().termId];
-    if (!term) return UI.header('Leadership Dashboard') + UI.empty('No term yet', u.role === 'wakasis' ? 'Create the first term to start the assessment.' : 'The Vice Principal has not created a term yet.', 'calendar-range', u.role === 'wakasis' ? '<a class="btn-primary" href="#/term-setup">Open Term Setup</a>' : '');
+    if (!term) return UI.header('Leadership Dashboard') + UI.empty('No term yet', isAdmin(u.role) ? 'Create the first term to start the assessment.' : 'The Vice Principal has not created a term yet.', 'calendar-range', isAdmin(u.role) ? '<a class="btn-primary" href="#/term-setup">Open Term Setup</a>' : '');
     const students = Pages.filtered(), calc = students.map(s => ({ s, k: Calc.student(s) }));
     const cards = UI.VALUES.map(v => {
       const avg = Calc.avg(calc.filter(x => x.k.values[v] !== undefined).map(x => x.k.values[v]));
@@ -49,16 +62,16 @@
     }).join('');
     const pairs = [].concat(...calc.map(x => x.k.chars));
     const steps = [['A Learning', c => c.A], ['B Assessment', c => c.B !== null], ['C Action', c => c.Cdone], ['D Observation', c => c.D !== null], ['E Reflection', c => c.E !== null]];
-    const g = ownGroup(u.role), gl = g.toLowerCase();
+    const verifier = ownGroups(u.role).length > 0, sup = u.role === 'superadmin';
     const ids = new Set(students.map(s => s.student_id));
     const mineR = d().reports.filter(r => ids.has(r.student_id));
-    const waiting = mineR.filter(r => g ? r.status === 'Draft' && r[gl + '_submitted'] && !r[gl + '_verified'] : r.status === 'Verified');
+    const waiting = mineR.filter(r => verifier ? toVerify(r, u.role).length || (sup && r.status === 'Verified') : r.status === 'Verified');
     const queue = {};
     const add = (r, key) => { const c = ix.students[r.student_id].class_id; const k = c + '|' + key; (queue[k] = queue[k] || { c, key, n: 0 }).n++; };
-    waiting.forEach(r => add(r, g ? 'Submitted' : 'Verified'));
+    waiting.forEach(r => add(r, verifier && r.status === 'Draft' ? 'Submitted' : 'Verified'));
     mineR.filter(r => r.status === 'Approved').forEach(r => add(r, 'Approved'));
     mineR.filter(r => r.status === 'Returned').forEach(r => add(r, 'Returned'));
-    const note = { Submitted: 'Waiting for your verification', Verified: 'Waiting for Principal approval', Approved: 'Approved, not yet published', Returned: 'Returned to teachers' };
+    const note = { Submitted: 'Waiting for your verification', Verified: sup ? 'Waiting for approval' : 'Waiting for Principal approval', Approved: 'Approved, not yet published', Returned: 'Returned to teachers' };
     const ni = calc.map(x => ({ s: x.s, items: Pages.niItems(x.s) })).filter(x => x.items.length);
     return `${UI.header('Leadership Dashboard', `School-wide character assessment overview · Term ${term.term} ${term.tahun_ajaran}`, Pages.filterBar())}
       ${term.status === 'Draft' ? `<a href="#/term-setup">${UI.banner('<strong>This term is still a draft.</strong> Complete Term Setup and activate it.', 'info', 'calendar-range')}</a>` : ''}
@@ -66,7 +79,7 @@
       <section class="card-p flex flex-col gap-md"><div class="flex flex-wrap justify-between gap-sm"><h2 class="text-title-md">Cohort Completion by Step (A–E)</h2><span class="page-sub">${students.length} students · ${calc.filter(x => x.k.complete).length} fully complete</span></div>
         <div class="grid sm:grid-cols-5 gap-md">${steps.map(([label, f]) => { const p = UI.pct(pairs.filter(f).length, pairs.length); return `<div class="flex flex-col gap-xs"><div class="flex justify-between text-caption"><span class="font-semibold">${label}</span><span class="tabular-nums">${p}%</span></div>${UI.bar(p, 'bg-success', label)}</div>`; }).join('')}</div></section>
       <div class="grid lg:grid-cols-2 gap-lg items-start">
-        <section class="card"><div class="flex items-center justify-between gap-sm p-md border-b border-outline"><h2 class="text-title-md">${g ? 'Pending Verifications' : 'Pending Approvals'} (${waiting.length})</h2><a class="btn-ghost" href="#/approval">Review All</a></div>
+        <section class="card"><div class="flex items-center justify-between gap-sm p-md border-b border-outline"><h2 class="text-title-md">${sup ? 'Pending Verifications & Approvals' : verifier ? 'Pending Verifications' : 'Pending Approvals'} (${waiting.length})</h2><a class="btn-ghost" href="#/approval">Review All</a></div>
           ${Object.keys(queue).length ? `<ul class="divide-y divide-outline">${Object.values(queue).map(q => `<li><a class="p-md flex items-center justify-between gap-sm hover:bg-surface-container-low" href="${App.href('approval', { tab: q.key })}"><span><span class="block font-semibold">${esc(classLabel(ix.classes[q.c]))} • ${q.n} report(s)</span><span class="text-caption text-on-surface-variant">${note[q.key]}</span></span>${UI.status(q.key)}</a></li>`).join('')}</ul>` : '<p class="p-lg text-center page-sub">Nothing is waiting.</p>'}</section>
         <section class="card"><div class="flex items-center justify-between gap-sm p-md border-b border-outline"><h2 class="text-title-md">Need Improvement Follow-Up (${ni.length})</h2><a class="btn-ghost" href="#/followup">Open Follow-Up</a></div>
           ${ni.length ? `<ul class="divide-y divide-outline">${ni.slice(0, 6).map(x => `<li><a class="p-md flex flex-wrap items-center justify-between gap-sm hover:bg-surface-container-low" href="${App.href('followup', { sid: x.s.student_id })}"><span class="min-w-0"><span class="block font-semibold">${esc(x.s.nama)} (${esc((ix.classes[x.s.class_id] || {}).grade || '')}${esc((ix.classes[x.s.class_id] || {}).nama_kelas || '')})</span><span class="text-caption text-on-surface-variant">${esc(x.items[0].label)} • ${x.items[0].score}/100${x.items.length > 1 ? ` • +${x.items.length - 1} more` : ''}</span></span>${UI.pred('NI')}</a></li>`).join('')}</ul>` : '<p class="p-lg text-center page-sub">No student is in Need Improvement.</p>'}</section>
@@ -103,51 +116,45 @@
   }
   const isReadyTc = t => !!t.action_mulai && t.behaviors.filter(b => String(b).trim()).length === 5;
 
-  App.page('term-setup', ['wakasis', 'kaasrama', 'kepsek'], {
+  App.page('term-setup', L, {
     render({ state }) {
-      const ix = Store.idx(), u = d().user, admin = u.role === 'wakasis', g = ownGroup(u.role);
+      const ix = Store.idx(), u = d().user, admin = isAdmin(u.role), groups = ownGroups(u.role);
       const term = ix.terms[d().termId];
       if (!term) {
         return UI.header('Term Setup', 'Create the first academic term') + (admin ? `<form class="card-p flex flex-col gap-md max-w-3xl" data-submit="term" novalidate>${termForm({})}<p class="err hidden" data-err role="alert"></p><button class="btn-primary self-start" type="submit">${icon('plus')} Create Term</button></form>`
           : UI.empty('No term yet', 'The Vice Principal creates terms.', 'calendar'));
       }
-      state.sel = state.sel || {};
-      const saved = d().termChars.filter(t => (ix.chars[t.char_id] || {}).kelompok === g).map(t => t.char_id);
-      const sel = state.sel[term.term_id] || saved;
-      const dirty = g && sel.slice().sort().join() !== saved.slice().sort().join();
-      const chosen = d().termChars.map(t => t.char_id).filter(id => (ix.chars[id] || {}).kelompok !== g).concat(g ? sel : []);
+      const { chosen, changed } = selection(state, groups);
+      const dirty = changed.length > 0;
       const perValue = v => chosen.filter(id => (ix.chars[id] || {}).value === v).length;
       const covered = UI.VALUES.filter(perValue).length;
       const ready = d().termChars.filter(isReadyTc).length, total = d().termChars.length;
       const datesOk = term.mulai && term.selesai && term.mulai <= term.selesai;
       const checks = [[datesOk, 'Term dates valid'], [covered === 5, `At least 1 character for every value (${covered}/5)`], [total > 0 && ready === total, `Schedule and 5 behaviours configured (${ready}/${total} characters)`]];
       const allOk = checks.every(c => c[0]) && !dirty;
-      const editable = !!g && term.status !== 'Closed';
+      const editable = groups.length > 0 && term.status !== 'Closed';
       const actions = admin ? `<button type="button" class="btn-secondary" data-act="newTerm">${icon('plus')} New Term</button>
         ${term.status === 'Active' ? `<button type="button" class="btn-danger" data-act="status" data-v="Closed">Close Term</button>` : `<button type="button" class="btn-primary" data-act="status" data-v="Active" ${allOk ? '' : 'disabled'}>${icon('check-circle-2')} ${term.status === 'Closed' ? 'Reopen Term' : 'Activate Term'}</button>`}` : '';
       return `${UI.header('Term Setup', 'Configure the term and select the characters for each of the 5 values', UI.status(term.status) + actions)}
         ${admin ? `<form class="card-p flex flex-col gap-md" data-submit="term" novalidate>${termForm(term)}<p class="err hidden" data-err role="alert"></p><button class="btn-secondary self-end" type="submit">${icon('save')} Save Term</button></form>`
         : `<section class="card-p flex flex-wrap gap-xl"><div><p class="help">Term</p><p class="text-title-md">Term ${esc(term.term)} · ${esc(term.tahun_ajaran)}</p></div><div><p class="help">Dates</p><p class="text-title-md">${UI.date(term.mulai)} – ${UI.date(term.selesai, true)}</p></div></section>`}
         <section class="grid sm:grid-cols-2 xl:grid-cols-5 gap-md">${UI.VALUES.map(v => {
-        const m = UI.VALUE[v], mine = m.group === g && editable;
+        const m = UI.VALUE[v], mine = groups.includes(m.group) && editable;
         const chars = d().characters.filter(c => c.value === v && (c.aktif !== 'N' || chosen.includes(c.char_id)));
         return `<fieldset class="card p-md border-t-4 ${m.top} flex flex-col gap-sm min-w-0"><legend class="sr-only">${v}</legend>
             <div class="flex flex-wrap items-center justify-between gap-xs">${UI.valueChip(v)}<span class="text-caption whitespace-nowrap">${perValue(v)} selected</span></div>
             <p class="help">${m.group} · ${m.group === 'Social' ? 'Vice Principal' : 'Head of Dormitory'}</p>
             ${chars.map(c => { const on = chosen.includes(c.char_id); return `<label class="flex items-center gap-sm rounded border p-sm min-h-[44px] ${on ? 'border-primary bg-primary-container' : 'border-outline'} ${mine ? 'cursor-pointer' : 'opacity-70'}"><input type="checkbox" class="w-4 h-4 accent-primary" data-change="char" value="${esc(c.char_id)}" data-fk="${esc(c.char_id)}" ${on ? 'checked' : ''} ${mine ? '' : 'disabled'}><span class="text-body-md">${esc(c.nama_karakter)}</span></label>`; }).join('')}</fieldset>`;
       }).join('')}</section>
-        ${dirty ? `<div class="sticky bottom-[64px] lg:bottom-0 card shadow-lg p-md flex flex-wrap justify-between items-center gap-sm"><span class="text-label-md">${g} selection has unsaved changes</span><div class="flex gap-sm"><button type="button" class="btn-secondary" data-act="discard">Discard</button><button type="button" class="btn-primary" data-act="saveSel">${icon('save')} Save Selection</button></div></div>` : ''}
+        ${dirty ? `<div class="sticky bottom-[64px] lg:bottom-0 card shadow-lg p-md flex flex-wrap justify-between items-center gap-sm"><span class="text-label-md">${changed.join(' and ')} selection has unsaved changes</span><div class="flex gap-sm"><button type="button" class="btn-secondary" data-act="discard">Discard</button><button type="button" class="btn-primary" data-act="saveSel">${icon('save')} Save Selection</button></div></div>` : ''}
         <section class="card-p flex flex-col gap-sm"><h2 class="text-title-md">Activation Checklist</h2>
           <ul class="flex flex-col gap-xs">${checks.map(c => `<li class="flex items-center gap-sm ${c[0] ? 'text-excellent-text' : 'text-on-warning-container'}">${icon(c[0] ? 'check-circle-2' : 'alert-circle', 'w-5 h-5')}<span>${c[1]}</span></li>`).join('')}</ul>
           <a class="btn-ghost self-start" href="#/behaviors">${icon('list-checks')} Configure Behaviors & Schedule ${icon('arrow-right')}</a></section>`;
     },
     change: {
       char(el, e, { state }) {
-        const ix = Store.idx(), g = ownGroup(d().user.role), id = d().termId;
-        const saved = d().termChars.filter(t => (ix.chars[t.char_id] || {}).kelompok === g).map(t => t.char_id);
-        const cur = new Set((state.sel || {})[id] || saved);
-        if (el.checked) cur.add(el.value); else cur.delete(el.value);
-        (state.sel = state.sel || {})[id] = [...cur];
+        const sel = state.sel || (state.sel = {}), id = d().termId;
+        (sel[id] || (sel[id] = {}))[el.value] = el.checked;
         el.blur();
         App.render();
       }
@@ -155,11 +162,11 @@
     on: {
       discard(el, e, { state }) { delete state.sel[d().termId]; App.render(); },
       async saveSel(el, e, { state }) {
-        const id = d().termId;
+        const id = d().termId, x = selection(state, ownGroups(d().user.role));
         el.disabled = true;
         el.innerHTML = `${icon('loader-2', 'w-4 h-4 spin')} Saving…`;
         try {
-          const r = await Store.action('saveTermSelection', { termId: id, charIds: state.sel[id] });
+          const r = await Store.action('saveTermSelection', { termId: id, charIds: x.sel.filter(c => x.changed.includes(x.kel(c))), groups: x.changed });
           delete state.sel[id];
           Store.setBoot(r.boot);
           UI.toast('Character selection saved.');
@@ -200,11 +207,11 @@
   const draftOf = (state, tc) => (state.draft && state.draft[tc.tc_id]) || { judul: tc.judul, mulai: tc.mulai, selesai: tc.selesai, action_mulai: tc.action_mulai, behaviors: [0, 1, 2, 3, 4].map(i => tc.behaviors[i] || '') };
   App.page('behaviors', L, {
     render({ state }) {
-      const ix = Store.idx(), u = d().user, g = ownGroup(u.role), term = ix.terms[d().termId];
-      const list = ix.tcList.slice().sort((a, b) => ((ix.chars[b.char_id].kelompok === g) - (ix.chars[a.char_id].kelompok === g)));
+      const ix = Store.idx(), u = d().user, groups = ownGroups(u.role), term = ix.terms[d().termId];
+      const list = ix.tcList.slice().sort(ownFirst(ix, groups));
       if (!term || !list.length) return UI.header('Behaviors & Schedule') + UI.empty('No characters selected', 'Select the characters of this term first.', 'list-checks', '<a class="btn-primary" href="#/term-setup">Open Term Setup</a>');
       const tc = ix.tcs[state.tc] || list[0], ch = ix.chars[tc.char_id], x = draftOf(state, tc);
-      const editable = ch.kelompok === g && term.status !== 'Closed';
+      const editable = groups.includes(ch.kelompok) && term.status !== 'Closed';
       const count = t => t.behaviors.filter(b => String(b).trim()).length;
       const dis = editable ? '' : 'disabled', lock = editable && tc.locked ? 'disabled' : dis;
       return `${UI.header('Behaviors & Schedule', 'Define the 5 observable behaviours and the Action week for each character')}
@@ -254,8 +261,8 @@
     }
   });
   function currentTc(state) {
-    const ix = Store.idx(), g = ownGroup(d().user.role);
-    return ix.tcs[state.tc] || ix.tcList.slice().sort((a, b) => ((ix.chars[b.char_id].kelompok === g) - (ix.chars[a.char_id].kelompok === g)))[0];
+    const ix = Store.idx();
+    return ix.tcs[state.tc] || ix.tcList.slice().sort(ownFirst(ix, ownGroups(d().user.role)))[0];
   }
   function keepDraft(state, change) {
     const tc = currentTc(state);
@@ -269,12 +276,12 @@
   // ---------- W-16 Verifikasi & persetujuan ----------
   const TABS = ['Submitted', 'Verified', 'Approved', 'Published', 'Returned', 'Draft'];
   const can = (action, r) => {
-    const role = d().user.role, g = ownGroup(role).toLowerCase();
-    if (action === 'verify') return !!g && r.status === 'Draft' && !!r[g + '_submitted'] && !r[g + '_verified'];
-    if (action === 'approve') return role === 'kepsek' && r.status === 'Verified';
-    if (action === 'publish') return (role === 'kepsek' || role === 'wakasis') && r.status === 'Approved';
-    if (action === 'return') return role === 'kepsek' && (r.status === 'Verified' || r.status === 'Approved');
-    return (role === 'kepsek' || role === 'wakasis') && (r.status === 'Approved' || r.status === 'Published');
+    const role = d().user.role, head = role === 'kepsek' || role === 'superadmin';
+    if (action === 'verify') return toVerify(r, role).length > 0;
+    if (action === 'approve') return head && r.status === 'Verified';
+    if (action === 'publish') return (head || role === 'wakasis') && r.status === 'Approved';
+    if (action === 'return') return head && (r.status === 'Verified' || r.status === 'Approved');
+    return (head || role === 'wakasis') && (r.status === 'Approved' || r.status === 'Published');
   };
   const LABEL = { verify: ['Verify', 'check'], approve: ['Approve Report', 'badge-check'], publish: ['Publish', 'send'], return: ['Return with Notes', 'rotate-ccw'], revise: ['Revise Report', 'edit-3'] };
 
@@ -308,7 +315,7 @@
       const { state } = ctx, a = approvalData(ctx), { ix, cur, list, tab, picked } = a;
       const bulk = ['verify', 'approve', 'publish'].map(x => [x, picked.filter(r => can(x, r)).length]).filter(x => x[1]);
       const role = d().user.role;
-      return `${UI.header('Verification & Approval', role === 'kepsek' ? 'Review verified reports, approve for publication, or return with notes' : `Review and verify the ${ownGroup(role)} section of submitted reports`, Pages.filterBar())}
+      return `${UI.header('Verification & Approval', role === 'kepsek' ? 'Review verified reports, approve for publication, or return with notes' : role === 'superadmin' ? 'Verify submitted sections, approve and publish reports' : `Review and verify the ${ownGroups(role)[0]} section of submitted reports`, Pages.filterBar())}
         <div class="flex border-b border-outline overflow-x-auto" role="tablist">${TABS.map(t => `<button type="button" role="tab" class="tab" aria-selected="${t === tab}" data-act="tab" data-v="${t}" data-fk="tab${t}">${t}<span class="badge bg-surface-container text-on-surface-variant">${a.count(t)}</span></button>`).join('')}</div>
         <div class="grid xl:grid-cols-[320px_1fr] gap-lg items-start">
           <section class="card flex flex-col max-h-[60vh] xl:max-h-[80vh]">
@@ -321,7 +328,7 @@
             <div class="min-w-0">${Report.preview(cur)}</div>
             <aside class="card-p flex flex-col gap-md lg:sticky lg:top-20"><div class="flex items-center justify-between gap-sm"><h2 class="text-title-md">Approval Timeline</h2>${UI.status(Calc.reportState(cur).key, Calc.reportState(cur).label)}</div>
               ${cur.status === 'Returned' ? UI.banner(esc(cur.catatan_pengembalian), 'error', 'rotate-ccw') : ''}${timeline(cur)}
-              <div class="flex flex-col gap-sm">${['verify', 'approve', 'publish', 'return', 'revise'].filter(x => can(x, cur)).map(x => `<button type="button" class="${x === 'return' ? 'btn-danger' : x === 'revise' ? 'btn-secondary' : 'btn-primary'}" data-act="one" data-v="${x}">${icon(LABEL[x][1])} ${x === 'verify' ? 'Verify ' + ownGroup(role) + ' Section' : LABEL[x][0]}</button>`).join('')}
+              <div class="flex flex-col gap-sm">${['verify', 'approve', 'publish', 'return', 'revise'].filter(x => can(x, cur)).map(x => `<button type="button" class="${x === 'return' ? 'btn-danger' : x === 'revise' ? 'btn-secondary' : 'btn-primary'}" data-act="one" data-v="${x}">${icon(LABEL[x][1])} ${x === 'verify' ? 'Verify ' + toVerify(cur, role).join(' & ') + (toVerify(cur, role).length > 1 ? ' Sections' : ' Section') : LABEL[x][0]}</button>`).join('')}
                 <button type="button" class="btn-ghost" data-act="pdf" data-id="${esc(cur.report_id)}">${icon('download')} Download PDF</button></div></aside></div>`
         : UI.empty('Select a report', 'Reports appear here as teachers submit them.', 'badge-check')}
         </div>`;

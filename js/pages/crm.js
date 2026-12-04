@@ -4,7 +4,7 @@
   const { esc, icon } = UI;
   const ROUTE = 'crm';
   const role = () => Store.data.user.role;
-  const isAdmin = () => role() === 'wakasis';
+  const isAdmin = () => role() === 'superadmin' || role() === 'wakasis';
   const canEdit = () => role() !== 'kepsek';
   const KANAL = ['Note', 'Call', 'WhatsApp', 'Email', 'Meeting'];
   const SOURCE = { student: 'Student account', guardian: 'Guardian (student data)', staff: 'Staff account', manual: 'Added manually', archived: 'Archived (source deleted)' };

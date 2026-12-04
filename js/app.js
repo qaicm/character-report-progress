@@ -15,10 +15,10 @@
   App.page = (name, roles, def) => pages.push({ name, roles, def });
 
   App.ROLE = {
-    wakasis: 'Vice Principal (Admin)', kaasrama: 'Head of Dormitory', kepsek: 'Principal',
+    superadmin: 'Super Admin', wakasis: 'Vice Principal (Admin)', kaasrama: 'Head of Dormitory', kepsek: 'Principal',
     homeroom: 'Homeroom Teacher', pembina: 'Dorm Supervisor', siswa: 'Student'
   };
-  App.LEADER = ['wakasis', 'kaasrama', 'kepsek'];
+  App.LEADER = ['superadmin', 'wakasis', 'kaasrama', 'kepsek'];
   App.TEACHER = ['homeroom', 'pembina'];
   App.STAFF = App.LEADER.concat(App.TEACHER);
   App.ALL = App.STAFF.concat('siswa');
@@ -30,11 +30,18 @@
       ['scores', 'Progress & Recap', 'table-2'], ['analytics', 'Analytics', 'bar-chart-3'], ['followup', 'Follow-Up', 'heart-handshake'], ['print', 'Printable Report', 'printer'], ['profile', 'Profile', 'user']],
     leader: [['dashboard', 'Dashboard', 'layout-dashboard'], ['term-setup', 'Term Setup', 'calendar-range'], ['behaviors', 'Behaviors & Schedule', 'list-checks'],
       ['approval', 'Verification & Approval', 'badge-check'], ['print', 'Printable Report', 'printer'], ['scores', 'Progress & Recap', 'table-2'],
-      ['analytics', 'Analytics', 'bar-chart-3'], ['followup', 'Follow-Up', 'heart-handshake'], ['users', 'Users & Master Data', 'users', ['wakasis']],
-      ['messaging', 'WhatsApp & Email', 'message-circle', ['wakasis', 'kaasrama']], ['crm', 'CRM Contacts', 'contact'],
-      ['migration', 'Data Migration', 'database', ['wakasis']], ['settings', 'Settings & Security', 'shield', ['wakasis']], ['profile', 'Profile', 'user']]
+      ['analytics', 'Analytics', 'bar-chart-3'], ['followup', 'Follow-Up', 'heart-handshake'], ['users', 'Users & Master Data', 'users', ['superadmin', 'wakasis']],
+      ['messaging', 'WhatsApp & Email', 'message-circle', ['superadmin', 'wakasis', 'kaasrama']], ['crm', 'CRM Contacts', 'contact'],
+      ['migration', 'Data Migration', 'database', ['superadmin', 'wakasis']], ['settings', 'Settings & Security', 'shield', ['superadmin', 'wakasis']], ['profile', 'Profile', 'user']]
   };
+  // Super Admin: semua menu pimpinan + menu mengajar untuk semua kelas & asrama ('-' = judul kelompok menu)
+  const pick = (list, names) => names.map(n => list.find(x => x[0] === n));
+  NAV.super = pick(NAV.leader, ['dashboard', 'term-setup', 'behaviors', 'approval'])
+    .concat([['-', 'Teaching']], [['teaching', 'Class Follow-Up', 'bell']], pick(NAV.teacher, ['materials', 'assessment', 'observation', 'reflection', 'recap']),
+      [['-', 'Reports']], pick(NAV.leader, ['print', 'scores', 'analytics', 'followup']),
+      [['-', 'Administration']], pick(NAV.leader, ['users', 'messaging', 'crm', 'migration', 'settings', 'profile']));
   const BOTTOM = {
+    super: ['dashboard', 'approval', 'observation', 'recap'],
     siswa: ['home', 'progress', 'profile'],
     teacher: ['dashboard', 'materials', 'observation', 'recap'],
     leader: ['dashboard', 'approval', 'analytics', 'followup']
@@ -43,7 +50,8 @@
   const PARENT = { learning: 'home', quiz: 'home', action: 'home' };
 
   const group = role => role === 'siswa' ? 'siswa' : App.LEADER.includes(role) ? 'leader' : 'teacher';
-  const navFor = role => NAV[group(role)].filter(n => !n[3] || n[3].includes(role));
+  const menu = role => role === 'superadmin' ? 'super' : group(role);
+  const navFor = role => NAV[menu(role)].filter(n => !n[3] || n[3].includes(role));
   App.home = () => Store.data && Store.data.user.role === 'siswa' ? 'home' : 'dashboard';
 
   // ---------- Rute ----------
@@ -64,18 +72,19 @@
   // ---------- Kerangka ----------
   function renderShell() {
     const d = Store.data, u = d.user, g = group(u.role);
-    const portal = { siswa: 'ICM Student Portal', teacher: 'ICM Teacher Portal', leader: 'ICM Leadership Portal' }[g];
+    const portal = { siswa: 'ICM Student Portal', teacher: 'ICM Teacher Portal', leader: 'ICM Leadership Portal', super: 'ICM Super Admin' }[menu(u.role)];
     const brand = `<div class="px-lg py-lg flex items-center gap-sm border-b border-white/10">
       <div class="w-9 h-9 rounded bg-white/15 flex items-center justify-center">${icon('shield-check', 'w-5 h-5')}</div>
       <div><p class="text-label-lg leading-tight">Character Report</p><p class="text-caption text-white/70">${portal}</p></div></div>`;
-    const links = navFor(u.role).map(n => `<a class="nav-link" href="#/${n[0]}" data-nav="${n[0]}">${icon(n[2])}<span>${n[1]}</span></a>`).join('');
+    const links = navFor(u.role).map(n => n[0] === '-' ? `<p class="px-lg pt-md pb-xs text-caption uppercase tracking-wide text-white/60">${n[1]}</p>`
+      : `<a class="nav-link shrink-0" href="#/${n[0]}" data-nav="${n[0]}">${icon(n[2])}<span>${n[1]}</span></a>`).join('');
     const foot = `<div class="p-md border-t border-white/10 flex items-center gap-sm">
       <div class="w-9 h-9 rounded-full bg-leadership text-on-leadership text-label-md flex items-center justify-center shrink-0">${esc(UI.initials(u.nama))}</div>
       <div class="min-w-0 flex-1"><p class="text-label-md truncate">${esc(u.nama)}</p><p class="text-caption text-white/70 truncate">${esc(App.ROLE[u.role])}</p></div>
       <button type="button" class="btn-icon !text-white hover:!bg-white/10" data-act="logout" aria-label="Log out">${icon('log-out')}</button></div>`;
     const side = `<div class="flex flex-col h-full">${brand}<nav aria-label="Main navigation" class="py-md flex flex-col gap-xs flex-1 overflow-y-auto">${links}</nav>${foot}</div>`;
-    const bottomItems = BOTTOM[g].map(name => {
-      const n = NAV[g].find(x => x[0] === name);
+    const bottomItems = BOTTOM[menu(u.role)].map(name => {
+      const n = NAV[menu(u.role)].find(x => x[0] === name);
       return `<a class="bnav" href="#/${name}" data-nav="${name}">${icon(n[2], 'w-5 h-5')}<span>${SHORT[name] || n[1]}</span></a>`;
     }).join('') + (g === 'siswa' ? '' : `<button type="button" class="bnav" data-act="menu">${icon('menu', 'w-5 h-5')}<span>Menu</span></button>`);
 

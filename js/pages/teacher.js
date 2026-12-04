@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { esc, icon } = UI;
-  const T = ['homeroom', 'pembina'];
+  const T = ['homeroom', 'pembina', 'superadmin'];
   const d = () => Store.data;
   const ls = {
     get(k) { try { return JSON.parse(localStorage.getItem('crp:' + Store.session.userId + ':' + k)); } catch (e) { return null; } },
@@ -12,10 +12,13 @@
   /** Konteks guru: kelompok, kelas/asrama, siswa, karakter terpilih. */
   function ctx() {
     const u = d().user, ix = Store.idx(), sel = App.state('teacher');
-    const hr = u.role === 'homeroom';
+    // Super Admin mengajar kedua kelompok untuk semua kelas & asrama; kelompoknya dipilih di atas halaman.
+    const sup = u.role === 'superadmin';
+    const hr = sup ? sel.group !== 'Spiritual' : u.role === 'homeroom';
     const group = hr ? 'Social' : 'Spiritual';
-    const targets = hr ? d().classes.filter(c => c.homeroom1_id === u.user_id || c.homeroom2_id === u.user_id).map(c => ({ id: c.class_id, name: 'Grade ' + c.grade + c.nama_kelas }))
-      : d().dorms.filter(a => a.pembina_id === u.user_id).map(a => ({ id: a.dorm_id, name: a.nama_asrama }));
+    const targets = hr ? d().classes.filter(c => sup || c.homeroom1_id === u.user_id || c.homeroom2_id === u.user_id).map(c => ({ id: c.class_id, name: 'Grade ' + c.grade + c.nama_kelas }))
+      : d().dorms.filter(a => sup || a.pembina_id === u.user_id).map(a => ({ id: a.dorm_id, name: a.nama_asrama }));
+    if (sup) targets.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const target = targets.find(t => t.id === sel.target) || targets[0];
     const students = target ? d().students.filter(s => (hr ? s.class_id : s.dorm_id) === target.id).sort((a, b) => a.nama.localeCompare(b.nama)) : [];
     const tcs = ix.tcList.filter(t => (ix.chars[t.char_id] || {}).kelompok === group);
@@ -25,21 +28,24 @@
     const tc = tcs.find(t => t.tc_id === sel.tc) || current;
     const ch = tc && ix.chars[tc.char_id];
     const term = ix.terms[d().termId];
-    return { u, ix, hr, group, targets, target, students, tcs, tc, ch, term, editable: !!term && term.status === 'Active', kind: hr ? 'Class' : 'Dormitory' };
+    return { u, ix, sup, hr, group, targets, target, students, tcs, tc, ch, term, editable: !!term && term.status === 'Active', kind: hr ? 'Class' : 'Dormitory' };
   }
 
   function pickers(c, withChar = true) {
-    return (c.targets.length > 1 ? `<div class="w-44">${UI.select('target', c.targets.map(t => [t.id, t.name]), c.target.id, '', 'data-change="target"')}</div>` : '')
+    return (c.sup ? `<div class="w-56">${UI.select('group', [['Social', 'Social · Classes'], ['Spiritual', 'Spiritual · Dormitories']], c.group, '', 'data-change="group" aria-label="Section"')}</div>` : '')
+      + (c.targets.length > 1 ? `<div class="w-44">${UI.select('target', c.targets.map(t => [t.id, t.name]), c.target.id, '', 'data-change="target"')}</div>` : '')
       + (withChar && c.tcs.length ? `<div class="w-full sm:w-80">${UI.select('tc', c.tcs.map(t => [t.tc_id, c.ix.chars[t.char_id].nama_karakter + ' · ' + c.ix.chars[t.char_id].value]), c.tc.tc_id, '', 'data-change="tc"')}</div>` : '');
   }
   const pickHandlers = {
+    group(el) { flushComments(); App.state('teacher').group = el.value; el.blur(); App.render(); },
     target(el) { App.state('teacher').target = el.value; el.blur(); App.render(); },
     tc(el) { App.state('teacher').tc = el.value; el.blur(); App.render(); }
   };
 
   function guard(c, title) {
-    if (!c.target) return UI.header(title) + UI.empty(`No ${c.kind.toLowerCase()} assigned`, 'Ask the Vice Principal to assign you in Users & Master Data.', 'users');
-    if (!c.tc) return UI.header(title) + UI.empty('No characters in this term', `The ${c.group} characters have not been selected for this term yet.`, 'calendar');
+    const head = () => UI.header(title, c.sup ? c.group + ' section' : '', c.sup ? pickers(c, false) : '');
+    if (!c.target) return head() + (c.sup ? UI.empty(`No ${c.kind.toLowerCase()} yet`, 'Add one in Users & Master Data.', 'users') : UI.empty(`No ${c.kind.toLowerCase()} assigned`, 'Ask the Vice Principal to assign you in Users & Master Data.', 'users'));
+    if (!c.tc) return head() + UI.empty('No characters in this term', `The ${c.group} characters have not been selected for this term yet.`, 'calendar');
     return '';
   }
   const closedNote = c => c.editable ? '' : UI.banner(`This term is <strong>${esc(c.term ? c.term.status : 'unavailable')}</strong>. Scores are read-only.`, 'info', 'lock');
@@ -50,7 +56,7 @@
   // ---------- W-07 Dashboard ----------
   Pages.teacherDashboard = {
     render() {
-      const c = ctx(), g = guard(c, 'Teacher Dashboard');
+      const c = ctx(), g = guard(c, c.sup ? 'Class Follow-Up' : 'Teacher Dashboard');
       if (g) return g;
       const today = Store.today(), n = c.students.length;
       const rows = c.students.map(s => ({ s, k: Calc.char(s, c.tc) }));
@@ -61,7 +67,7 @@
       const incomplete = rows.filter(r => !r.k.complete || !r.k.A);
       const stat = (label, value, sub, cls = 'text-on-surface') => `<article class="card-p flex flex-col gap-xs"><span class="text-caption text-on-surface-variant">${label}</span><span class="text-headline-lg tabular-nums ${cls}">${value}</span><span class="text-caption text-on-surface-variant">${sub}</span></article>`;
       const missing = r => [!r.k.A && 'A', r.k.B === null && 'B', !r.k.Cdone && `C ${r.k.filled}/5`, r.k.D === null && 'D', r.k.E === null && 'E'].filter(Boolean);
-      return `${UI.header('Teacher Dashboard', `${c.target.name} • Term ${c.term.term} Character Assessment Overview`, pickers(c) + UI.valueChip(c.ch.value, '!py-sm !px-md'))}
+      return `${UI.header(c.sup ? 'Class Follow-Up' : 'Teacher Dashboard', `${c.target.name} • Term ${c.term.term} Character Assessment Overview`, pickers(c) + UI.valueChip(c.ch.value, '!py-sm !px-md'))}
         ${closedNote(c)}
         <section class="grid grid-cols-2 lg:grid-cols-4 gap-md">
           ${stat('Total Students', n, c.kind + ' ' + esc(c.target.name))}
@@ -100,6 +106,7 @@
       }
     }
   };
+  App.page('teaching', ['superadmin'], Pages.teacherDashboard);
   function remindModal(c, ids) {
     UI.modal({
       title: `Send reminder to ${ids.length} student(s)`, ok: 'Send Reminder',
@@ -544,7 +551,7 @@
       const c = ctx();
       if (!c.target || !c.tcs.length) return guard(c, 'Recap & Comments');
       const list = c.students.map(s => ({ s, rk: Calc.student(s), rep: c.ix.reports[s.student_id] }));
-      if (!list.length) return UI.header('Recap & Comments') + UI.empty('No students', 'No students are assigned to you.', 'users');
+      if (!list.length) return UI.header('Recap & Comments', c.target.name, pickers(c, false)) + UI.empty('No students', c.sup ? `No students in this ${c.kind.toLowerCase()} yet.` : 'No students are assigned to you.', 'users');
       const cur = list.find(x => x.s.student_id === (state.sid || params.sid)) || list[0];
       const { s, rk, rep } = cur;
       const g = c.group, gl = g.toLowerCase(), other = g === 'Social' ? 'Spiritual' : 'Social';
@@ -605,7 +612,7 @@
         if (pendingC[id]) { clearTimeout(pendingC[id].t); delete pendingC[id]; }
         UI.toast('Writing a new comment…', 'info');
         try {
-          const r = await Store.action('regenerateComment', { reportId: id }, { timeout: 90000 });
+          const r = await Store.action('regenerateComment', { reportId: id, group: ctx().group }, { timeout: 90000 });
           Pages.applyReports([r.report]);
           UI.toast(r.ai ? 'New AI comment ready.' : 'New comment from the sentence bank.');
           App.render();
@@ -616,14 +623,14 @@
         flushComments();
         const rep = Store.idx().reports[selected(state, params)];
         el.disabled = true;
-        await Pages.reportAction('submit', [rep.report_id]);
+        await Pages.reportAction('submit', [rep.report_id], { group: ctx().group });
         App.render();
       },
       async submitAll() {
         flushComments();
         const c = ctx(), gl = c.group.toLowerCase();
         const ids = c.students.filter(s => { const r = c.ix.reports[s.student_id]; return r && !r[gl + '_submitted'] && (r.status === 'Draft' || r.status === 'Returned') && !Calc.student(s).missing[c.group].length; }).map(s => c.ix.reports[s.student_id].report_id);
-        if (await UI.confirm('Submit for verification?', `${ids.length} report(s) will be sent to the verifier.`, 'Submit')) { await Pages.reportAction('submit', ids); App.render(); }
+        if (await UI.confirm('Submit for verification?', `${ids.length} ${c.group} section(s) will be sent to the verifier.`, 'Submit')) { await Pages.reportAction('submit', ids, { group: c.group }); App.render(); }
       }
     }
   });

@@ -326,7 +326,7 @@
     const days = row ? row.slice(2) : [null, null, null, null, null];
     const filled = days.filter(v => v !== null).length;
     const C = days.reduce((n, v) => n + (v || 0), 0);
-    const Cdone = !!tc.action_mulai && (filled === 5 || (Store.today() > Store.addDays(tc.action_mulai, 5) && !ix.reopen[k]));
+    const Cdone = !!tc.action_mulai && (filled === 5 || (Store.today() > Store.addDays(tc.action_mulai, 6) && !ix.reopen[k]));
     const ob = ix.obs[k];
     const D = ob && ob[4] === 'final' && ob[3] !== '' ? Number(ob[3]) : null;
     const E = man && man[3] !== '' ? Number(man[3]) : null;

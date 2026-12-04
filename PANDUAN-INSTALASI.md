@@ -1,4 +1,4 @@
-# Panduan Instalasi — Character Report Progress v2.1 (PRO)
+# Panduan Instalasi — Character Report Progress v2.2 (PRO)
 
 Sekolah Insan Cendekia Madani. Backend berjalan di **Google Apps Script** (database Google Sheets, berkas di Google Drive). Frontend berjalan di **GitHub Pages**.
 
@@ -157,7 +157,7 @@ Di proyek Apps Script **yang sama**:
 4. **Ctrl+S**.
 
 ### B3. Jalankan setup
-Pilih **setupAppEnvironment** → **Run** → setujui izin baru (kirim email, pemicu waktu, akses layanan luar). Log berakhir dengan `Setup versi 2.1.0 selesai`.
+Pilih **setupAppEnvironment** → **Run** → setujui izin baru (kirim email, pemicu waktu, akses layanan luar). Log berakhir dengan `Setup versi 2.2.0 selesai`.
 
 Setup memindahkan `SESSION_SECRET` lama menjadi `PASSWORD_PEPPER` (agar password lama tetap berlaku) dan membuat `SESSION_SECRET` baru.
 
@@ -230,7 +230,7 @@ Yang tidak dipindahkan: sesi login, dan penghapusan baris yang terjadi di app la
 3. Catat password sementara dan bagikan.
 4. **Term Setup** (Wakasis): buat term, pilih karakter **Social**.
 5. Login **Kepala Asrama** → **Term Setup**: pilih karakter **Spiritual**.
-6. **Behaviors & Schedule**: Wakasis (Social) dan Kepala Asrama (Spiritual) mengisi jadwal serta 5 perilaku konkret tiap karakter. Minggu Action dimulai hari Senin.
+6. **Behaviors & Schedule**: Wakasis (Social) dan Kepala Asrama (Spiritual) mengisi jadwal serta 5 perilaku konkret tiap karakter. Minggu Action dimulai hari Senin. Siswa bisa mengisi hari yang sudah tiba sampai **Minggu 23.59** minggu itu (sejak v2.2).
 7. Wakasis mengaktifkan term di **Term Setup**.
 
 **Alur rapor:** wali kelas/pembina membuat dan mengirim draf → Wakasis memverifikasi Social, Kepala Asrama memverifikasi Spiritual → Kepala Sekolah menyetujui atau mengembalikan → **Publish** → siswa melihat dan mengunduh.

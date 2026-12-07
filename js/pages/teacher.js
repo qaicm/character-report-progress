@@ -3,6 +3,8 @@
   'use strict';
   const { esc, icon } = UI;
   const T = ['homeroom', 'pembina', 'superadmin'];
+  const TM = T.concat(['wakasis', 'kaasrama']); // Materials: pembuat (Wakasis, Kepala Asrama) + guru yang melihat
+  const TA = ['pembina', 'superadmin', 'wakasis', 'kaasrama']; // Assessment Setup
   const d = () => Store.data;
   const ls = {
     get(k) { try { return JSON.parse(localStorage.getItem('crp:' + Store.session.userId + ':' + k)); } catch (e) { return null; } },
@@ -31,20 +33,56 @@
     return { u, ix, sup, hr, group, targets, target, students, tcs, tc, ch, term, editable: !!term && term.status === 'Active', kind: hr ? 'Class' : 'Dormitory' };
   }
 
+  /** Konteks pembuat materi & kuis: Wakasis (Social), Kepala Asrama (Spiritual), Super Admin (memilih).
+   *  Satu materi dan satu kuis untuk semua siswa, apa pun kelas dan asramanya. */
+  function lctx() {
+    const u = d().user, ix = Store.idx(), sel = App.state('teacher');
+    const sup = u.role === 'superadmin';
+    const group = sup ? (sel.group === 'Spiritual' ? 'Spiritual' : 'Social') : u.role === 'kaasrama' ? 'Spiritual' : 'Social';
+    const tcs = ix.tcList.filter(t => (ix.chars[t.char_id] || {}).kelompok === group);
+    const today = Store.today();
+    const current = tcs.find(t => t.action_mulai && today >= t.action_mulai && today <= Store.addDays(t.action_mulai, 6))
+      || tcs.filter(t => t.action_mulai && t.action_mulai <= today).sort((a, b) => b.action_mulai.localeCompare(a.action_mulai))[0] || tcs[0];
+    const tc = tcs.find(t => t.tc_id === sel.tc) || current;
+    const term = ix.terms[d().termId];
+    return { u, ix, sup, lead: true, group, targets: [], target: null, students: d().students.slice().sort((a, b) => a.nama.localeCompare(b.nama)), tcs, tc, ch: tc && ix.chars[tc.char_id], term, editable: !!term && term.status === 'Active', kind: 'Student' };
+  }
+
+  /** Konteks nilai kertas (Step B manual): Pembina Asrama untuk siswa asramanya, semua karakter (Social dan Spiritual). */
+  function pctx() {
+    const u = d().user, ix = Store.idx(), sel = App.state('teacher');
+    const sup = u.role === 'superadmin';
+    const targets = d().dorms.filter(a => sup || a.pembina_id === u.user_id).map(a => ({ id: a.dorm_id, name: a.nama_asrama }));
+    targets.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const target = targets.find(t => t.id === sel.ptarget) || targets[0];
+    const students = target ? d().students.filter(s => s.dorm_id === target.id).sort((a, b) => a.nama.localeCompare(b.nama)) : [];
+    const tcs = ix.tcList;
+    const today = Store.today();
+    const current = tcs.find(t => t.action_mulai && today >= t.action_mulai && today <= Store.addDays(t.action_mulai, 6))
+      || tcs.filter(t => t.action_mulai && t.action_mulai <= today).sort((a, b) => b.action_mulai.localeCompare(a.action_mulai))[0] || tcs[0];
+    const tc = tcs.find(t => t.tc_id === sel.ptc) || current;
+    const ch = tc && ix.chars[tc.char_id];
+    const term = ix.terms[d().termId];
+    return { u, ix, sup: false, isSuper: sup, keys: { target: 'ptarget', tc: 'ptc' }, group: ch ? ch.kelompok : 'Social', targets, target, students, tcs, tc, ch, term, editable: !!term && term.status === 'Active', kind: 'Dormitory' };
+  }
+
   function pickers(c, withChar = true) {
+    const kt = c.keys ? c.keys.target : 'target', kc = c.keys ? c.keys.tc : 'tc';
     return (c.sup ? `<div class="w-56">${UI.select('group', [['Social', 'Social · Classes'], ['Spiritual', 'Spiritual · Dormitories']], c.group, '', 'data-change="group" aria-label="Section"')}</div>` : '')
-      + (c.targets.length > 1 ? `<div class="w-44">${UI.select('target', c.targets.map(t => [t.id, t.name]), c.target.id, '', 'data-change="target"')}</div>` : '')
-      + (withChar && c.tcs.length ? `<div class="w-full sm:w-80">${UI.select('tc', c.tcs.map(t => [t.tc_id, c.ix.chars[t.char_id].nama_karakter + ' · ' + c.ix.chars[t.char_id].value]), c.tc.tc_id, '', 'data-change="tc"')}</div>` : '');
+      + (c.targets.length > 1 ? `<div class="w-44">${UI.select(kt, c.targets.map(t => [t.id, t.name]), c.target.id, '', `data-change="${kt}"`)}</div>` : '')
+      + (withChar && c.tcs.length ? `<div class="w-full sm:w-80">${UI.select(kc, c.tcs.map(t => [t.tc_id, c.ix.chars[t.char_id].nama_karakter + ' · ' + c.ix.chars[t.char_id].value]), c.tc.tc_id, '', `data-change="${kc}"`)}</div>` : '');
   }
   const pickHandlers = {
     group(el) { flushComments(); App.state('teacher').group = el.value; el.blur(); App.render(); },
     target(el) { App.state('teacher').target = el.value; el.blur(); App.render(); },
-    tc(el) { App.state('teacher').tc = el.value; el.blur(); App.render(); }
+    tc(el) { App.state('teacher').tc = el.value; el.blur(); App.render(); },
+    ptarget(el) { App.state('teacher').ptarget = el.value; el.blur(); App.render(); },
+    ptc(el) { App.state('teacher').ptc = el.value; el.blur(); App.render(); }
   };
 
   function guard(c, title) {
     const head = () => UI.header(title, c.sup ? c.group + ' section' : '', c.sup ? pickers(c, false) : '');
-    if (!c.target) return head() + (c.sup ? UI.empty(`No ${c.kind.toLowerCase()} yet`, 'Add one in Users & Master Data.', 'users') : UI.empty(`No ${c.kind.toLowerCase()} assigned`, 'Ask the Vice Principal to assign you in Users & Master Data.', 'users'));
+    if (!c.lead && !c.target) return head() + (c.sup || c.isSuper ? UI.empty(`No ${c.kind.toLowerCase()} yet`, 'Add one in Users & Master Data.', 'users') : UI.empty(`No ${c.kind.toLowerCase()} assigned`, 'Ask the Vice Principal to assign you in Users & Master Data.', 'users'));
     if (!c.tc) return head() + UI.empty('No characters in this term', `The ${c.group} characters have not been selected for this term yet.`, 'calendar');
     return '';
   }
@@ -135,15 +173,17 @@
     } catch (e) { job.error = e.message; App.dataChanged(); UI.toast('Upload failed: ' + e.message, 'error'); }
   }
 
-  App.page('materials', T, {
+  const MAKERS = ['wakasis', 'kaasrama', 'superadmin'];
+  App.page('materials', TM, {
     render({ state }) {
-      const c = ctx(), g = guard(c, 'Materials');
+      const maker = MAKERS.includes(d().user.role);
+      const c = maker ? lctx() : ctx(), g = guard(c, 'Materials');
       if (g) return g;
-      const mats = Calc.materialsFor({ class_id: c.hr ? c.target.id : '', dorm_id: c.hr ? '' : c.target.id }, c.tc.tc_id);
+      const mats = maker ? (c.ix.matByTc[c.tc.tc_id] || []) : Calc.materialsFor({ class_id: c.hr ? c.target.id : '', dorm_id: c.hr ? '' : c.target.id }, c.tc.tc_id);
       const video = state.mode === 'link';
-      const jobs = uploading.filter(j => j.payload.tcId === c.tc.tc_id && j.payload.targetId === c.target.id);
-      const canEdit = c.term && c.term.status !== 'Closed';
-      return `${UI.header('Materials', `Step A • ${c.target.name} • ${c.ch.nama_karakter}`, pickers(c))}
+      const jobs = uploading.filter(j => j.payload.tcId === c.tc.tc_id);
+      const canEdit = maker && c.term && c.term.status !== 'Closed';
+      return `${UI.header('Materials', `Step A • ${maker ? 'All students' : c.target.name} • ${c.ch.nama_karakter}`, pickers(c))}
         <div class="grid lg:grid-cols-[380px_1fr] gap-lg items-start">
         ${canEdit ? `<form class="card-p flex flex-col gap-md" data-submit="upload" novalidate>
           <h2 class="text-title-md">Add Material</h2>
@@ -154,7 +194,7 @@
           <label class="block"><span class="label">Summary ${video ? '(required)' : '(required for audio)'}</span><textarea class="input" name="ringkasan" rows="4" maxlength="5000" data-input="keep" data-fk="ringkasan">${esc(state.ringkasan || '')}</textarea><span class="help block">Used by students and by AI to write questions.</span></label>
           <p class="err hidden" data-err role="alert"></p>
           <button type="submit" class="btn-primary">${icon('upload')} ${video ? 'Add Video' : 'Upload'}</button>
-        </form>` : closedNote(c)}
+        </form>` : maker ? closedNote(c) : UI.banner('Learning materials are uploaded by the Vice Principal (Social) and the Head of Dormitory (Spiritual) for all students. Here you can see which students have opened them.', 'info', 'info')}
         <section class="flex flex-col gap-md min-w-0">
           ${jobs.map(j => `<article class="card p-md flex items-center gap-md ${j.error ? 'border-error' : ''}">${icon(j.error ? 'alert-circle' : 'loader-2', 'w-5 h-5 ' + (j.error ? 'text-error' : 'spin text-primary'))}<div class="flex-1 min-w-0"><p class="font-semibold truncate">${esc(j.payload.judul)}</p><p class="text-caption text-on-surface-variant">${j.error ? esc(j.error) : 'Uploading… you can keep working.'}</p></div>${j.error ? `<button type="button" class="btn-secondary" data-act="retry" data-id="${j.payload.material_id}">Retry</button><button type="button" class="btn-icon" data-act="drop" data-id="${j.payload.material_id}" aria-label="Discard">${icon('x')}</button>` : ''}</article>`).join('')}
           ${mats.map(m => {
@@ -165,7 +205,7 @@
             <div class="flex">${/^https:\/\//.test(m.link) ? `<a class="btn-icon" href="${esc(m.link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(m.judul)}">${icon('external-link')}</a>` : m.hasFile ? `<button type="button" class="btn-icon" data-act="view" data-id="${esc(m.material_id)}" aria-label="View file ${esc(m.judul)}">${icon('eye')}</button>` : ''}
             ${canEdit ? `<button type="button" class="btn-icon" data-act="edit" data-id="${esc(m.material_id)}" aria-label="Edit ${esc(m.judul)}">${icon('edit-3')}</button><button type="button" class="btn-icon hover:!text-error" data-act="del" data-id="${esc(m.material_id)}" aria-label="Delete ${esc(m.judul)}">${icon('trash-2')}</button>` : ''}</div></article>`;
         }).join('')}
-          ${!mats.length && !jobs.length ? UI.empty('No material yet', 'Upload a file or add a video link for this character.', 'book-open') : ''}
+          ${!mats.length && !jobs.length ? UI.empty('No material yet', maker ? 'Upload a file or add a video link for this character.' : 'The Vice Principal or Head of Dormitory has not added material for this character yet.', 'book-open') : ''}
         </section></div>`;
     },
     change: pickHandlers,
@@ -210,12 +250,12 @@
     },
     submit: {
       async upload(f, e, { state }) {
-        const c = ctx(), err = f.querySelector('[data-err]');
+        const c = lctx(), err = f.querySelector('[data-err]');
         const fail = m => { err.textContent = m; err.classList.remove('hidden'); };
         err.classList.add('hidden');
         const judul = f.judul.value.trim(), ringkasan = f.ringkasan.value.trim();
         if (!judul) return fail('Title is required.');
-        const payload = { material_id: UI.uid('M').replace(/[^A-Za-z0-9-]/g, ''), tcId: c.tc.tc_id, targetId: c.target.id, judul, ringkasan };
+        const payload = { material_id: UI.uid('M').replace(/[^A-Za-z0-9-]/g, ''), tcId: c.tc.tc_id, judul, ringkasan };
         if (state.mode === 'link') {
           if (!/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|drive\.google\.com|docs\.google\.com)\//i.test(f.link.value.trim())) return fail('Enter a YouTube or Google Drive link starting with https://');
           if (!ringkasan) return fail('A summary is required for video.');
@@ -242,7 +282,7 @@
   });
 
   // ---------- W-09 Assessment ----------
-  const aKey = c => c.tc.tc_id + '|' + c.target.id;
+  const aKey = c => c.tc.tc_id + '|ALL'; // satu kuis untuk semua siswa
   const blank = () => ({ pertanyaan: '', opsi: ['', '', '', ''], kunci: '' });
   function editor(c, state) {
     const k = aKey(c);
@@ -261,19 +301,22 @@
   }
   const parseScore = (v, max) => v === '' ? '' : /^\d+$/.test(v) && +v <= max ? +v : null;
 
-  App.page('assessment', T, {
+  App.page('assessment', TA, {
     render({ state }) {
-      const c = ctx(), g = guard(c, 'Assessment Setup');
+      // Kuis pilihan ganda: Wakasis (Social) dan Kepala Asrama (Spiritual), sama untuk semua siswa.
+      // Nilai kertas yang sudah dikoreksi: Pembina Asrama. Super Admin memakai keduanya.
+      const role = d().user.role, canMC = role !== 'pembina', canPaper = role === 'pembina' || role === 'superadmin';
+      const tab = !canMC ? 'paper' : !canPaper ? 'mc' : (state.tab || 'mc');
+      const c = tab === 'paper' ? pctx() : lctx(), g = guard(c, 'Assessment Setup');
       if (g) return g;
       const k = aKey(c), a = c.ix.assess[k];
-      const tab = state.tab || (a && a.tipe === 'Manual' ? 'paper' : 'mc');
       const answered = d().answers.filter(x => x[1] === k).length;
       const published = a && a.status === 'Published' && a.tipe === 'PG';
       let body;
       if (tab === 'paper') {
-        body = `<form class="card" data-submit="paper" novalidate><div class="p-md border-b border-outline"><h2 class="text-title-md">Paper Assessment Scores (0–10)</h2><p class="help">A paper score replaces the quiz score. Leave empty to use the quiz result.</p></div>
+        body = `<form class="card" data-submit="paper" novalidate><div class="p-md border-b border-outline"><h2 class="text-title-md">Paper Assessment Scores (0–10)</h2><p class="help">Enter the score from each student's paper work after you have corrected it. A paper score replaces the quiz score. Leave empty to use the quiz result.</p></div>
           <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Student</th><th>Quiz</th><th class="w-40">Paper score</th></tr></thead><tbody>${c.students.map(s => {
-          const m = c.ix.manual[s.student_id + '|' + c.tc.tc_id], q = c.ix.answers[s.student_id + '|' + k];
+          const m = c.ix.manual[s.student_id + '|' + c.tc.tc_id], qa = Calc.assessFor(s, c.tc.tc_id), q = qa && c.ix.answers[s.student_id + '|' + qa.assess_id];
           const draft = (state.paper || {})[c.tc.tc_id + '|' + s.student_id];
           const dis = !c.editable || locked(c, s);
           return `<tr><td><span class="font-semibold">${esc(s.nama)}</span><span class="block text-caption text-on-surface-variant">${esc(s.student_id)}${locked(c, s) ? ' · locked' : ''}</span></td><td class="tabular-nums">${q ? q[2] : '–'}</td>
@@ -289,7 +332,7 @@
           <button type="button" class="${d().config.aiEnabled ? 'btn-secondary' : 'btn-primary'}" data-act="manual">${icon('edit-3')} ${qs ? 'Add Question' : 'Write Manually'}</button></div>`;
         const results = answered ? `<section class="card"><h2 class="text-title-md p-md border-b border-outline">Quiz Results (${answered}/${c.students.length})</h2><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Student</th><th>Score /10</th></tr></thead><tbody>${c.students.map(s => { const x = c.ix.answers[s.student_id + '|' + k]; return `<tr><td>${esc(s.nama)}</td><td class="tabular-nums">${x ? x[2] : '<span class="text-on-surface-variant">Not taken</span>'}</td></tr>`; }).join('')}</tbody></table></div></section>` : '';
         body = `<section class="card-p flex flex-wrap items-center justify-between gap-md"><div><div class="flex items-center gap-sm"><h2 class="text-title-md">AI Multiple Choice (10 questions)</h2>${published ? UI.status('Published') : a && a.tipe === 'PG' ? UI.status('Draft') : ''}</div>
-            <p class="help">${published ? 'Students can take it once after opening a learning material.' : 'Review every question before publishing.'}${d().config.aiEnabled ? '' : ' AI is not enabled on the server, so write the questions manually.'}</p></div>${tools}
+            <p class="help">${published ? 'Students can take it once after opening a learning material. The same quiz goes to every class and dormitory.' : 'Review every question before publishing.'}${d().config.aiEnabled ? '' : ' AI is not enabled on the server, so write the questions manually.'}</p></div>${tools}
             ${published && !answered && c.term.status !== 'Closed' ? '<button type="button" class="btn-secondary" data-act="unpublish">Unpublish to Edit</button>' : ''}</section>
           ${results}
           ${qs ? qs.map((q, i) => `<fieldset class="card-p flex flex-col gap-sm" ${ro ? 'disabled' : ''}><legend class="sr-only">Question ${i + 1}</legend>
@@ -298,21 +341,21 @@
             ${ro ? '' : `<button type="button" class="btn-ghost self-end" data-act="remove" data-i="${i}">${icon('trash-2')} Remove</button>`}</fieldset>`).join('') : answered ? '' : UI.empty('No questions yet', 'Generate questions from your learning material or write them manually.', 'clipboard-check')}
           ${qs && !ro ? `<div class="sticky bottom-[64px] lg:bottom-0 card shadow-lg p-md flex flex-wrap items-center justify-between gap-sm"><span class="text-label-md">${qs.length} / 10 questions · pick the correct answer for each</span><div class="flex gap-sm"><button type="button" class="btn-secondary" data-act="saveQ">${icon('save')} Save Draft</button><button type="button" class="btn-primary" data-act="publish">${icon('send')} Publish</button></div></div>` : ''}`;
       }
-      return `${UI.header('Assessment Setup', `Step B • ${c.target.name} • ${c.ch.nama_karakter}`, pickers(c))}${closedNote(c)}
-        <div class="flex border-b border-outline overflow-x-auto" role="tablist"><button type="button" role="tab" class="tab" aria-selected="${tab === 'mc'}" data-act="tab" data-v="mc">${icon('wand-2')} Multiple Choice</button><button type="button" role="tab" class="tab" aria-selected="${tab === 'paper'}" data-act="tab" data-v="paper">${icon('pen-line')} Paper Score</button></div>
+      return `${UI.header('Assessment Setup', `Step B • ${tab === 'paper' ? c.target.name : 'All students'} • ${c.ch.nama_karakter}`, pickers(c))}${closedNote(c)}
+        ${canMC && canPaper ? `<div class="flex border-b border-outline overflow-x-auto" role="tablist"><button type="button" role="tab" class="tab" aria-selected="${tab === 'mc'}" data-act="tab" data-v="mc">${icon('wand-2')} Multiple Choice</button><button type="button" role="tab" class="tab" aria-selected="${tab === 'paper'}" data-act="tab" data-v="paper">${icon('pen-line')} Paper Score</button></div>` : ''}
         <div class="flex flex-col gap-md max-w-4xl w-full">${body}</div>`;
     },
     change: Object.assign({
-      key(el, e, { state }) { const c = ctx(), q = state.edit[aKey(c)]; q[+el.dataset.i].kunci = el.value; ls.set('soal:' + aKey(c), q); el.blur(); App.render(); }
+      key(el, e, { state }) { const c = lctx(), q = state.edit[aKey(c)]; q[+el.dataset.i].kunci = el.value; ls.set('soal:' + aKey(c), q); el.blur(); App.render(); }
     }, pickHandlers),
     input: {
       q(el, e, { state }) {
-        const c = ctx(), q = state.edit[aKey(c)], x = q[+el.dataset.i];
+        const c = lctx(), q = state.edit[aKey(c)], x = q[+el.dataset.i];
         if (el.dataset.f === 't') x.pertanyaan = el.value; else x.opsi[+el.dataset.f] = el.value;
         ls.set('soal:' + aKey(c), q);
       },
       paper(el, e, { state }) {
-        const c = ctx();
+        const c = pctx();
         (state.paper = state.paper || {})[c.tc.tc_id + '|' + el.dataset.id] = el.value.trim();
         el.classList.toggle('input-error', parseScore(el.value.trim(), 10) === null);
       }
@@ -320,20 +363,20 @@
     on: {
       tab(el, e, { state }) { state.tab = el.dataset.v; App.render(); },
       manual(el, e, { state }) {
-        const c = ctx(), k = aKey(c), cur = editor(c, state);
+        const c = lctx(), k = aKey(c), cur = editor(c, state);
         if (cur && cur.length >= 10) return UI.toast('10 questions is the maximum.', 'info');
         state.edit[k] = cur ? cur.concat(blank()) : Array.from({ length: 10 }, blank);
         App.render();
       },
-      remove(el, e, { state }) { const c = ctx(), q = state.edit[aKey(c)]; q.splice(+el.dataset.i, 1); ls.set('soal:' + aKey(c), q); if (!q.length) state.edit[aKey(c)] = null; App.render(); },
+      remove(el, e, { state }) { const c = lctx(), q = state.edit[aKey(c)]; q.splice(+el.dataset.i, 1); ls.set('soal:' + aKey(c), q); if (!q.length) state.edit[aKey(c)] = null; App.render(); },
       async ai(el, e, { state }) {
-        const c = ctx(), k = aKey(c);
-        if (!Calc.materialsFor({ class_id: c.hr ? c.target.id : '', dorm_id: c.hr ? '' : c.target.id }, c.tc.tc_id).length) return UI.toast('Add a learning material first.', 'error');
+        const c = lctx(), k = aKey(c);
+        if (!(c.ix.matByTc[c.tc.tc_id] || []).some(m => !m.class_id && !m.dorm_id)) return UI.toast('Add a learning material first (Materials menu).', 'error');
         if (editor(c, state) && !(await UI.confirm('Replace questions?', 'The current draft will be replaced by new AI questions.', 'Replace'))) return;
         state.generating = k;
         App.render();
         try {
-          const r = await Store.action('generateQuestions', { tcId: c.tc.tc_id, targetId: c.target.id }, { timeout: 180000 });
+          const r = await Store.action('generateQuestions', { tcId: c.tc.tc_id }, { timeout: 180000 });
           ls.set('soal:' + k, null);
           if (state.edit) delete state.edit[k];
           state.generating = '';
@@ -344,24 +387,24 @@
       },
       saveQ(el, e, ctxp) { saveQuestions(el, ctxp.state, false); },
       async publish(el, e, ctxp) {
-        const c = ctx(), q = ctxp.state.edit[aKey(c)];
+        const c = lctx(), q = ctxp.state.edit[aKey(c)];
         const bad = q.findIndex(x => !x.pertanyaan.trim() || x.opsi.some(o => !o.trim()) || !x.kunci);
         if (q.length !== 10) return UI.toast('Publishing needs exactly 10 questions.', 'error');
         if (bad >= 0) return UI.toast(`Question ${bad + 1} is incomplete (text, 4 options and the correct answer).`, 'error');
         if (await UI.confirm('Publish quiz?', 'Students will be able to take it once after opening the material.', 'Publish')) saveQuestions(el, ctxp.state, true);
       },
       async unpublish(el, e, { state }) {
-        const c = ctx(), k = aKey(c);
+        const c = lctx(), k = aKey(c);
         const qs = d().questions.filter(q => q.assess_id === k).sort((a, b) => a.urutan - b.urutan);
         el.disabled = true;
-        try { applyAssessment(await Store.action('saveQuestions', { tcId: c.tc.tc_id, targetId: c.target.id, tipe: 'PG', questions: qs, publish: false })); if (state.edit) delete state.edit[k]; UI.toast('Quiz moved back to draft.'); }
+        try { applyAssessment(await Store.action('saveQuestions', { tcId: c.tc.tc_id, tipe: 'PG', questions: qs, publish: false })); if (state.edit) delete state.edit[k]; UI.toast('Quiz moved back to draft.'); }
         catch (x) { UI.toast(x.message, 'error'); }
         App.render();
       }
     },
     submit: {
       paper(f, e, { state }) {
-        const c = ctx(), rows = [];
+        const c = pctx(), rows = [];
         let bad = 0;
         c.students.forEach(s => {
           const key = c.tc.tc_id + '|' + s.student_id, v = (state.paper || {})[key];
@@ -381,11 +424,11 @@
   });
 
   async function saveQuestions(el, state, publish) {
-    const c = ctx(), k = aKey(c);
+    const c = lctx(), k = aKey(c);
     el.disabled = true;
     el.innerHTML = `${icon('loader-2', 'w-4 h-4 spin')} Saving…`;
     try {
-      const r = await Store.action('saveQuestions', { tcId: c.tc.tc_id, targetId: c.target.id, tipe: 'PG', questions: state.edit[k], publish });
+      const r = await Store.action('saveQuestions', { tcId: c.tc.tc_id, tipe: 'PG', questions: state.edit[k], publish });
       ls.set('soal:' + k, null);
       delete state.edit[k];
       applyAssessment(r);

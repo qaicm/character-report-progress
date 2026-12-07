@@ -311,8 +311,14 @@
   Calc.round = x => Math.floor(x + 0.5 + 1e-9);
   Calc.pred = n => n === null || n === undefined ? '' : n >= 94 ? 'E' : n >= 87 ? 'VG' : n >= 80 ? 'G' : 'NI';
   Calc.avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-  Calc.materialsFor = (s, tcId) => (Store.idx().matByTc[tcId] || []).filter(m => (m.class_id && m.class_id === s.class_id) || (m.dorm_id && m.dorm_id === s.dorm_id));
-  Calc.assessFor = (s, tcId) => (Store.idx().assessByTc[tcId] || []).find(a => (a.class_id && a.class_id === s.class_id) || (a.dorm_id && a.dorm_id === s.dorm_id));
+  // Materi dan kuis berlaku untuk semua siswa (class_id & dorm_id kosong), atau untuk kelas/asrama tertentu (data lama).
+  const forStudent = (o, s) => (!o.class_id && !o.dorm_id) || (o.class_id && o.class_id === s.class_id) || (o.dorm_id && o.dorm_id === s.dorm_id);
+  Calc.materialsFor = (s, tcId) => (Store.idx().matByTc[tcId] || []).filter(m => forStudent(m, s));
+  Calc.assessFor = (s, tcId) => {
+    const list = (Store.idx().assessByTc[tcId] || []).filter(a => forStudent(a, s)), ix = Store.idx();
+    // kuis yang sudah dikerjakan siswa didahulukan, lalu kuis untuk semua siswa
+    return list.find(a => ix.answers[s.student_id + '|' + a.assess_id]) || list.find(a => !a.class_id && !a.dorm_id) || list[0];
+  };
 
   Calc.char = (s, tc) => {
     const ix = Store.idx(), sid = s.student_id, k = sid + '|' + tc.tc_id;

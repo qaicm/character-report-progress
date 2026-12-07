@@ -1,4 +1,4 @@
-# Character Report Progress — Frontend (v2.2)
+# Character Report Progress — Frontend (v2.3)
 
 Static web app (HTML, CSS, vanilla JS) for Sekolah Insan Cendekia Madani.
 The backend is a separate Google Apps Script web app (not part of this repository).

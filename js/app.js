@@ -25,10 +25,11 @@
 
   const NAV = {
     siswa: [['home', 'Home', 'home'], ['progress', 'My Progress', 'bar-chart-2'], ['profile', 'Profile', 'user']],
-    teacher: [['dashboard', 'Dashboard', 'layout-dashboard'], ['materials', 'Materials', 'book-open'], ['assessment', 'Assessment Setup', 'clipboard-check'],
+    teacher: [['dashboard', 'Dashboard', 'layout-dashboard'], ['materials', 'Materials', 'book-open'], ['assessment', 'Assessment Setup', 'clipboard-check', ['superadmin', 'pembina']],
       ['observation', 'Observation', 'eye'], ['reflection', 'Reflection', 'pen-line'], ['recap', 'Recap & Comments', 'file-check-2'],
       ['scores', 'Progress & Recap', 'table-2'], ['analytics', 'Analytics', 'bar-chart-3'], ['followup', 'Follow-Up', 'heart-handshake'], ['print', 'Printable Report', 'printer'], ['profile', 'Profile', 'user']],
     leader: [['dashboard', 'Dashboard', 'layout-dashboard'], ['term-setup', 'Term Setup', 'calendar-range'], ['behaviors', 'Behaviors & Schedule', 'list-checks'],
+      ['materials', 'Materials', 'book-open', ['wakasis', 'kaasrama']], ['assessment', 'Assessment Setup', 'clipboard-check', ['wakasis', 'kaasrama']],
       ['approval', 'Verification & Approval', 'badge-check'], ['print', 'Printable Report', 'printer'], ['scores', 'Progress & Recap', 'table-2'],
       ['analytics', 'Analytics', 'bar-chart-3'], ['followup', 'Follow-Up', 'heart-handshake'], ['users', 'Users & Master Data', 'users', ['superadmin', 'wakasis']],
       ['messaging', 'WhatsApp & Email', 'message-circle', ['superadmin', 'wakasis', 'kaasrama']], ['crm', 'CRM Contacts', 'contact'],

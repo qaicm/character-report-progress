@@ -1,4 +1,4 @@
-# Panduan Instalasi — Character Report Progress v2.2 (PRO)
+# Panduan Instalasi — Character Report Progress v2.3 (PRO)
 
 Sekolah Insan Cendekia Madani. Backend berjalan di **Google Apps Script** (database Google Sheets, berkas di Google Drive). Frontend berjalan di **GitHub Pages**.
 
@@ -157,7 +157,7 @@ Di proyek Apps Script **yang sama**:
 4. **Ctrl+S**.
 
 ### B3. Jalankan setup
-Pilih **setupAppEnvironment** → **Run** → setujui izin baru (kirim email, pemicu waktu, akses layanan luar). Log berakhir dengan `Setup versi 2.2.0 selesai`.
+Pilih **setupAppEnvironment** → **Run** → setujui izin baru (kirim email, pemicu waktu, akses layanan luar). Log berakhir dengan `Setup versi 2.3.0 selesai`.
 
 Setup memindahkan `SESSION_SECRET` lama menjadi `PASSWORD_PEPPER` (agar password lama tetap berlaku) dan membuat `SESSION_SECRET` baru.
 
@@ -232,6 +232,12 @@ Yang tidak dipindahkan: sesi login, dan penghapusan baris yang terjadi di app la
 5. Login **Kepala Asrama** → **Term Setup**: pilih karakter **Spiritual**.
 6. **Behaviors & Schedule**: Wakasis (Social) dan Kepala Asrama (Spiritual) mengisi jadwal serta 5 perilaku konkret tiap karakter. Minggu Action dimulai hari Senin. Siswa bisa mengisi hari yang sudah tiba sampai **Minggu 23.59** minggu itu (sejak v2.2).
 7. Wakasis mengaktifkan term di **Term Setup**.
+8. **Materials** dan **Assessment Setup** (sejak v2.3): satu materi dan satu kuis pilihan ganda per karakter, **sama untuk semua siswa** dari kelas dan asrama mana pun.
+   - **Wakasis** mengunggah materi, membuat kuis (boleh dengan AI), dan menerbitkannya untuk karakter **Social**.
+   - **Kepala Asrama** melakukan hal yang sama untuk karakter **Spiritual**.
+   - **Wali kelas dan pembina** hanya melihat Materials (tanpa tombol unggah) dan memantau siapa yang sudah membuka materi.
+   - **Pembina asrama** mengisi **Paper Score** (nilai kertas 0–10) setelah mengoreksi kerja siswa di asramanya, untuk karakter Social maupun Spiritual. Nilai kertas menggantikan skor kuis bila diisi.
+   - **Wali kelas** tidak punya menu Assessment Setup. Wali kelas tetap mengisi Observation dan Reflection untuk karakter Social.
 
 **Alur rapor:** wali kelas/pembina membuat dan mengirim draf → Wakasis memverifikasi Social, Kepala Asrama memverifikasi Spiritual → Kepala Sekolah menyetujui atau mengembalikan → **Publish** → siswa melihat dan mengunduh.
 
@@ -339,9 +345,9 @@ Aplikasi terpasang tetap bisa dibuka tanpa internet dengan data terakhir. Isian 
 **Backend:** tempel kode → simpan → jalankan `setupAppEnvironment` bila rilis menambah sheet, kolom, atau izin → **Deploy → Manage deployments → pensil → New version → Deploy**.
 
 **Frontend:** setelah mengubah berkas, naikkan **tiga** penanda versi bersamaan:
-1. `const VERSION = 'crp-v3'` di `sw.js` → mis. `crp-v4`
-2. `const V = '?v=2.1'` di `sw.js` → `?v=2.2`
-3. semua `?v=2.1` di `index.html` → `?v=2.2`
+1. `const VERSION = 'crp-v4'` di `sw.js` → mis. `crp-v5`
+2. `const V = '?v=2.2'` di `sw.js` → `?v=2.3`
+3. semua `?v=2.2` di `index.html` → `?v=2.3`
 
 Lalu:
 

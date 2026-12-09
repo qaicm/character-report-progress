@@ -16,7 +16,7 @@
   };
   const findTc = params => Store.idx().tcs[params.tc];
 
-  /** Hari Action yang masih boleh diisi: hari yang sudah tiba, sampai Minggu pekan itu, atau dibuka ulang guru. */
+  /** Hari Action yang masih boleh diisi: hari yang sudah tiba, sampai batas 1 bulan setelah karakter selesai, atau dibuka ulang guru. */
   function dayState(s, tc, i) {
     const date = Store.addDays(tc.action_mulai, i), today = Store.today();
     const filled = Calc.char(s, tc).days[i] !== null;
@@ -25,7 +25,7 @@
     const term = ix.terms[tc.term_id];
     const rep = ix.reports[s.student_id];
     const lockedRep = Calc.locked(rep, ix.chars[tc.char_id].kelompok);
-    const open = !lockedRep && term && term.status === 'Active' && date <= today && (today <= Store.addDays(tc.action_mulai, 6) || reopened);
+    const open = !lockedRep && term && term.status === 'Active' && date <= today && (today <= Store.actionDeadline(tc) || reopened);
     return { date, filled, open, future: date > today, today: date === today, reopened, lockedRep };
   }
 
@@ -284,7 +284,7 @@
         return `<button type="button" data-act="mark" data-j="${j}" data-v="${v}" data-fk="m${j}${v}" aria-pressed="${on}" ${d.open ? '' : 'disabled'} class="min-h-[44px] rounded text-label-lg flex items-center justify-center gap-xs disabled:cursor-not-allowed ${on ? (v ? 'bg-excellent-text text-white' : 'bg-on-surface-variant text-white') : 'bg-surface-container text-on-surface-variant'}">${on ? icon(v ? 'check' : 'x') : ''}${v ? 'Yes' : 'No'}</button>`;
       };
       const note = d.future ? 'This day is not open yet.' : d.lockedRep ? 'Scores are locked because your report is being finalised.' : !d.open ? (d.filled ? 'Saved. This day can no longer be edited.' : 'This day is closed and counts as 0. Ask your teacher if you were sick or on leave.')
-        : d.reopened ? 'Reopened by your teacher.' : 'Tap Yes or No honestly for each habit. It saves automatically. Open until Sunday 23:59.';
+        : d.reopened ? 'Reopened by your teacher.' : 'Tap Yes or No honestly for each habit. It saves automatically. Open until ' + UI.date(Store.actionDeadline(tc), true) + '.';
       const mobile = `<section class="card p-md flex flex-col gap-sm md:hidden"><div class="flex items-start justify-between gap-sm border-b border-outline pb-sm"><div><h2 class="text-title-md">${LONG[i]} Habits</h2><p class="text-caption text-on-surface-variant">${UI.date(d.date)} · ${note}</p></div><span class="badge bg-primary-container text-primary tabular-nums">${yes} / 5</span></div>
         <div class="divide-y divide-outline">${tc.behaviors.map((b, j) => `<div class="py-sm flex flex-col gap-sm"><p class="font-medium">${j + 1}. ${esc(b)}</p><div class="grid grid-cols-2 gap-sm">${toggle(j, 1)}${toggle(j, 0)}</div></div>`).join('')}</div>
         ${d.open && n > 0 && n < 5 ? `<p class="err !text-on-warning-container">${icon('info', 'w-3.5 h-3.5')}${5 - n} more to answer before this day is saved.</p>` : ''}</section>`;
@@ -294,7 +294,7 @@
         return `<tr class="${x.today ? 'bg-primary-container/50' : ''}"><th scope="row" class="!bg-transparent"><span class="block text-label-lg text-on-surface">${LONG[k]}</span><span class="text-caption">${UI.date(x.date)} · ${stateText(x)}</span></th>
           ${v.map((val, j) => `<td class="text-center"><button type="button" data-act="cell" data-i="${k}" data-j="${j}" data-fk="c${k}${j}" ${x.open ? '' : 'disabled'} aria-label="${LONG[k]}, habit ${j + 1}: ${val === null ? 'not answered' : val ? 'yes' : 'no'}" class="min-w-[72px] min-h-[44px] rounded text-label-lg disabled:cursor-not-allowed ${val === 1 ? 'bg-excellent-bg text-excellent-text' : val === 0 ? 'bg-surface-container text-on-surface' : 'border border-dashed border-outline-strong text-on-surface-variant'}">${val === 1 ? 'Yes' : val === 0 ? 'No' : x.future ? '·' : '–'}</button></td>`).join('')}
           <td class="text-center font-semibold">${v.filter(y => y === 1).length}</td></tr>`;
-      }).join('')}</tbody></table><p class="help px-md py-sm">Click a cell to switch between Yes and No. A day saves once all 5 habits are answered. You can fill any day that has arrived, until Sunday 23:59 of the Action week.</p></section>`;
+      }).join('')}</tbody></table><p class="help px-md py-sm">Click a cell to switch between Yes and No. A day saves once all 5 habits are answered. You can fill any day that has arrived, until ${UI.date(Store.actionDeadline(tc), true)} (one month after the character ends).</p></section>`;
       return `${backHeader(tc, 'Step C • Daily Action Checklist (25 pts)', ' · Week of ' + UI.date(tc.action_mulai, true))}${tabs}${mobile}${desktop}
         <div class="sticky bottom-[72px] lg:bottom-md card shadow-lg p-md flex items-center justify-between gap-md"><div><p class="text-caption text-on-surface-variant">Total Action Score</p><p class="text-headline-md tabular-nums">${sk.C} <span class="text-body-md text-on-surface-variant">/ 25</span></p></div><div class="flex-1 max-w-xs">${UI.bar(UI.pct(sk.C, 25), 'bg-excellent-text', 'Action score')}<p class="help text-right">${sk.filled} of 5 days saved</p></div></div>`;
     },

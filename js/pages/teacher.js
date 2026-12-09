@@ -119,7 +119,7 @@
           ${incomplete.length ? `<button type="button" class="btn-secondary" data-act="remindAll">${icon('bell')} Remind All</button>` : ''}</div>
           ${incomplete.length ? `<ul class="divide-y divide-outline">${incomplete.map(r => `<li class="p-md flex flex-wrap items-center gap-md">${avatar(r.s.nama)}<div class="flex-1 min-w-[140px]"><p class="font-semibold">${esc(r.s.nama)}</p><p class="text-caption text-on-surface-variant">${esc(r.s.student_id)}</p></div>
             <div class="flex flex-wrap gap-xs" aria-label="Missing steps">${missing(r).map(m => `<span class="badge bg-warning-container text-on-warning-container">${m}</span>`).join('')}</div>
-            <div class="flex gap-xs">${c.editable && c.tc.action_mulai && today > Store.addDays(c.tc.action_mulai, 6) && r.k.filled < 5 ? `<button type="button" class="btn-ghost" data-act="reopen" data-id="${esc(r.s.student_id)}">${icon('rotate-ccw')} Reopen day</button>` : ''}
+            <div class="flex gap-xs">${c.editable && c.tc.action_mulai && today > Store.actionDeadline(c.tc) && r.k.filled < 5 ? `<button type="button" class="btn-ghost" data-act="reopen" data-id="${esc(r.s.student_id)}">${icon('rotate-ccw')} Reopen day</button>` : ''}
             <button type="button" class="btn-ghost" data-act="remind" data-id="${esc(r.s.student_id)}">${icon('bell')} Remind</button></div></li>`).join('')}</ul>` : '<p class="p-lg text-center page-sub">Everyone has completed every step.</p>'}</section>`;
     },
     change: pickHandlers,

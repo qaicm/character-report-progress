@@ -273,6 +273,15 @@
     try { return new Intl.DateTimeFormat('en-CA', { timeZone: (Store.data && Store.data.config.timeZone) || 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
     catch (e) { return new Date().toISOString().slice(0, 10); }
   };
+  /** Batas akhir mengisi Action: 1 bulan kalender setelah karakter selesai (minimal Minggu pekan Action). */
+  Store.actionDeadline = tc => {
+    const week = Store.addDays(tc.action_mulai, 6);
+    if (!tc.selesai) return week;
+    const [y, m, d] = tc.selesai.split('-').map(Number);
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const month = new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
+    return month > week ? month : week;
+  };
   Store.addDays = (iso, n) => {
     if (!iso) return '';
     const d = new Date(iso + 'T00:00:00Z');
@@ -332,7 +341,7 @@
     const days = row ? row.slice(2) : [null, null, null, null, null];
     const filled = days.filter(v => v !== null).length;
     const C = days.reduce((n, v) => n + (v || 0), 0);
-    const Cdone = !!tc.action_mulai && (filled === 5 || (Store.today() > Store.addDays(tc.action_mulai, 6) && !ix.reopen[k]));
+    const Cdone = !!tc.action_mulai && (filled === 5 || (Store.today() > Store.actionDeadline(tc) && !ix.reopen[k]));
     const ob = ix.obs[k];
     const D = ob && ob[4] === 'final' && ob[3] !== '' ? Number(ob[3]) : null;
     const E = man && man[3] !== '' ? Number(man[3]) : null;

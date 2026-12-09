@@ -1,6 +1,6 @@
 /* Service worker: aplikasi terbuka seketika dari cache, diperbarui di belakang layar. Data API tidak pernah di-cache di sini. */
-const VERSION = 'crp-v5';
-const V = '?v=2.3'; // samakan dengan ?v= di index.html
+const VERSION = 'crp-v6';
+const V = '?v=2.3.1'; // samakan dengan ?v= di index.html
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
   'fonts/plus-jakarta-sans-latin-400-normal.woff2', 'fonts/plus-jakarta-sans-latin-500-normal.woff2',
   'fonts/plus-jakarta-sans-latin-600-normal.woff2', 'fonts/plus-jakarta-sans-latin-700-normal.woff2']
